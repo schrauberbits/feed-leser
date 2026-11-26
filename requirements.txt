@@ -1,0 +1,4 @@
+feedparser==6.0.14
+requests==2.34.2
+numpy==2.5.3
+fastembed==0.9.1

@@ -1,0 +1,51 @@
+name: Feeds abrufen
+on:
+  schedule:
+    - cron: '*/5 * * * *'    # kürzester Takt, den GitHub erlaubt
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['feeds.json', 'scripts/**', 'requirements.txt']
+concurrency:
+  group: abruf
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  abruf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stand des letzten Laufs holen
+        run: |
+          mkdir -p daten
+          if git ls-remote --exit-code --heads origin data >/dev/null; then
+            git fetch --depth=1 origin data
+            git archive FETCH_HEAD | tar -x -C daten
+          else
+            echo "Erster Lauf: noch kein Daten-Zweig"
+          fi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+      - name: Ähnlichkeitsmodell aus dem Zwischenspeicher
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/.cache/fastembed
+          key: fastembed-minilm-l12-v1
+      - run: pip install -r requirements.txt
+      - name: Feeds abrufen und gruppieren
+        env:
+          FASTEMBED_CACHE_PATH: /home/runner/.cache/fastembed
+        run: python scripts/abruf.py --feeds feeds.json --daten daten
+      - name: Daten-Zweig schreiben
+        run: |
+          cd daten
+          git init -q -b data
+          git config user.name "feed-leser"
+          git config user.email "feed-leser@users.noreply.github.com"
+          git add -A
+          git commit -qm "Abruf $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" data

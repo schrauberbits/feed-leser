@@ -1,0 +1,28 @@
+{
+  "tage": 7,
+  "aehnlichkeit": 0.72,
+  "gruppenfenster_stunden": 48,
+  "gems_max_pro_woche": 3,
+  "feeds": [
+    {"name": "SRF", "url": "https://www.srf.ch/news/bnf/rss/1646", "seite": "Nachrichten"},
+    {"name": "FAZ", "url": "https://www.faz.net/rss/aktuell/", "seite": "Nachrichten"},
+    {"name": "taz", "url": "https://taz.de/rss.xml", "seite": "Nachrichten"},
+    {"name": "Berliner Zeitung", "url": "https://www.berliner-zeitung.de/feed.xml", "seite": "Nachrichten"},
+    {"name": "NZZ", "url": "https://www.nzz.ch/startseite.rss", "seite": "Nachrichten"},
+    {"name": "Deutsche Welle", "url": "https://rss.dw.com/rdf/rss-de-all", "seite": "Nachrichten"},
+    {"name": "Cicero", "url": "https://www.cicero.de/rss.xml", "seite": "Nachrichten"},
+    {"name": "n-tv", "url": "https://www.n-tv.de/rss", "seite": "Nachrichten"},
+    {"name": "DER SPIEGEL", "url": "https://www.spiegel.de/index.rss", "seite": "Nachrichten"},
+    {"name": "DIE ZEIT", "url": "https://newsfeed.zeit.de/all", "seite": "Nachrichten"},
+    {"name": "tagesschau", "url": "https://www.tagesschau.de/xml/rss2", "seite": "Nachrichten"},
+    {"name": "FOCUS online", "url": "https://rss.focus.de/", "seite": "Nachrichten"},
+    {"name": "WELT", "url": "https://www.welt.de/?service=Rss", "seite": "Nachrichten"},
+    {"name": "COMPACT", "url": "https://www.compact-online.de/feed/", "seite": "Nachrichten"},
+    {"name": "The Market", "url": "https://themarket.ch/startseite.rss", "seite": "Wirtschaft"},
+    {"name": "Handelsblatt", "url": "https://www.handelsblatt.com/contentexport/feed/wirtschaft", "seite": "Wirtschaft"},
+    {"name": "Golem", "url": "https://rss.golem.de/rss.php?feed=RSS2.0", "seite": "Technik"},
+    {"name": "heise online", "url": "https://www.heise.de/newsticker/heise.rdf", "seite": "Technik"},
+    {"name": "ZDNet", "url": "https://www.zdnet.de/feed/", "seite": "Technik"},
+    {"name": "Spektrum.de", "url": "https://www.spektrum.de/alias/rss/spektrum-de-rss-feed/996406", "seite": "Wissen"}
+  ]
+}

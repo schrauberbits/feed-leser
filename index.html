@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#faf8f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16150f" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex">
+<title>Feed-Leser</title>
+<style>
+:root{--bg:#faf8f3;--card:#fff;--ink:#1d1d1b;--mut:#6b675e;--line:#e6e1d6;--chip:#efebe2;--acc:#b5651d;--ok:#2e7d4f;--okbg:#e3f2e8;--bad:#b3261e;--badbg:#fbe4e2}
+@media (prefers-color-scheme:dark){:root{--bg:#16150f;--card:#22211b;--ink:#ece8de;--mut:#a39e92;--line:#34322a;--chip:#2d2b24;--acc:#f0a35e;--ok:#7fd3a0;--okbg:#1f3a2a;--bad:#ff8a80;--badbg:#3d1e1b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(env(safe-area-inset-top) + 10px) 14px 0;border-bottom:1px solid var(--line)}
+.kopf{display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{font-size:22px;margin:0;letter-spacing:-.4px}
+.stand{font-size:12px;padding:3px 9px;border-radius:10px;background:var(--okbg);color:var(--ok);white-space:nowrap}
+.stand.alt{background:var(--badbg);color:var(--bad)}
+nav{display:flex;gap:6px;overflow-x:auto;padding:10px 0;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav button{flex:none;border:0;font:inherit;font-size:14px;padding:6px 12px;border-radius:16px;background:var(--chip);color:var(--ink)}
+nav button.an{background:var(--ink);color:var(--bg)}
+nav button .z{opacity:.65;margin-left:4px;font-size:12px}
+main{padding:12px 12px calc(env(safe-area-inset-bottom) + 50vh)}
+.pille{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 92px);z-index:6;border:0;font:inherit;font-size:14px;padding:8px 16px;border-radius:20px;background:var(--acc);color:#fff;box-shadow:0 4px 14px #0003;display:none}
+.karte{background:var(--card);border-radius:16px;margin-bottom:12px;box-shadow:0 1px 3px #0001;overflow:hidden}
+.bilder{display:flex;gap:2px;height:96px;background:var(--chip)}
+.bilder img{flex:1;min-width:0;height:100%;object-fit:cover;display:block}
+.kk{padding:11px 14px 12px;cursor:pointer}
+.meta{font-size:11.5px;font-weight:700;color:var(--acc);letter-spacing:.2px;text-transform:uppercase}
+.karte h2{font-size:17px;line-height:1.25;margin:4px 0 6px}
+.quellen{font-size:12.5px;color:var(--mut)}
+.auf{border-top:1px solid var(--line)}
+.art{display:flex;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line)}
+.art:last-child{border-bottom:0}
+.art .tx{flex:1;min-width:0}
+.art .q{font-size:12px;color:var(--mut);margin-bottom:2px}
+.art .q b{color:var(--ink);font-weight:600}
+.art a{color:var(--ink);text-decoration:none;font-weight:600;font-size:15px;line-height:1.3}
+.art a:active{opacity:.6}
+.art p{margin:4px 0 0;font-size:13.5px;color:var(--mut);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.art p.voll{display:block}
+.art img{width:92px;height:92px;object-fit:cover;border-radius:10px;flex:none;background:var(--chip)}
+.einzel{background:var(--card);border-radius:14px;margin-bottom:8px;box-shadow:0 1px 3px #0001}
+.abschnitt{font-size:12px;font-weight:700;color:var(--mut);letter-spacing:.5px;text-transform:uppercase;margin:18px 4px 8px}
+.leer{text-align:center;color:var(--mut);padding:48px 16px}
+.leer b{display:block;font-size:40px;margin-bottom:6px}
+.box{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px #0001;font-size:14px}
+.box h3{margin:0 0 8px;font-size:16px}
+.box input{width:100%;font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin:6px 0}
+.box button{font:inherit;font-size:14px;border:0;border-radius:10px;padding:8px 14px;background:var(--ink);color:var(--bg);margin:4px 6px 0 0}
+.box button.zweit{background:var(--chip);color:var(--ink)}
+.box small{color:var(--mut)}
+.feed{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.feed:last-child{border-bottom:0}
+.feed .st{font-size:12px;white-space:nowrap}
+.feed .st.ok{color:var(--ok)}.feed .st.f{color:var(--bad)}
+.feed small{display:block;word-break:break-all}
+</style>
+</head>
+<body>
+<header>
+  <div class="kopf"><h1>🥜 Feed-Leser</h1><span id="stand" class="stand">lädt …</span></div>
+  <nav id="reiter"></nav>
+</header>
+<button id="pille" class="pille" type="button">↻ Neue Meldungen</button>
+<main id="inhalt"><div class="leer"><b>⏳</b>Meldungen werden geladen …</div></main>
+
+<script>
+(() => {
+'use strict';
+/* ---------- Einstellungen ---------- */
+const P = new URLSearchParams(location.search);
+const BESITZER = P.get('besitzer') || (location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : 'schrauberbits');
+const REPO = P.get('repo') || (location.hostname.endsWith('.github.io') ? (location.pathname.split('/')[1] || 'feed-leser') : 'feed-leser');
+const DATEN = P.get('daten') || `https://raw.githubusercontent.com/${BESITZER}/${REPO}/data/news.json`;
+const GIST_NAME = 'feed-leser-gelesen.json';
+const MIN = 60000, TAG = 24 * 60 * MIN;
+
+/* ---------- Speicher (Browser) ---------- */
+const lies = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
+const schreib = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { zeigeHinweis('Speichern im Browser nicht möglich: ' + e.message); } };
+let gelesen = lies('fl.gelesen', {});           // id -> Zeitpunkt
+let reiter = lies('fl.reiter', 'Alle');
+let offen = new Set(lies('fl.offen', []));       // aufgeklappte Gruppen
+
+/* ---------- Zustand ---------- */
+let D = null;                 // news.json
+let schnapp = null;           // ungelesene Artikel beim letzten Zeichnen (bleiben sichtbar bis zum nächsten Laden)
+let feedNr = [];              // Index -> Feed
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+function zeigeHinweis(t) { const b = el('div', 'box', t); $('inhalt').prepend(b); }
+
+function wann(ms) {
+  const d = Date.now() - ms;
+  if (d < MIN) return 'gerade';
+  if (d < 60 * MIN) return `vor ${Math.round(d / MIN)} Min`;
+  if (d < TAG) return `vor ${Math.round(d / 60 / MIN)} Std`;
+  return new Date(ms).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+}
+function sichereUrl(u) { return typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null; }
+
+/* ---------- Laden ---------- */
+async function laden(still) {
+  try {
+    const r = await fetch(DATEN + '?t=' + Math.floor(Date.now() / MIN), { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const neu = await r.json();
+    if (still && D && neu.stand > D.stand) { D._neu = neu; $('pille').style.display = 'block'; standAnzeigen(neu.stand); return; }
+    if (still) { standAnzeigen((D || neu).stand); return; }
+    D = neu; feedNr = D.feeds; zeichnen(true);
+  } catch (e) {
+    if (!D) $('inhalt').replaceChildren(Object.assign(el('div', 'leer'), { innerHTML: '<b>⚠️</b>' }), el('div', 'box', 'Die Meldungen ließen sich nicht laden (' + e.message + '). Adresse: ' + DATEN));
+    $('stand').textContent = 'nicht erreichbar'; $('stand').className = 'stand alt';
+  }
+}
+function standAnzeigen(ms) {
+  const d = Date.now() - ms, s = $('stand');
+  s.textContent = d >= 60 * MIN ? `Abruf steht seit ${wann(ms).replace('vor ', '')}` : `Stand ${wann(ms)}`;
+  s.className = 'stand' + (d >= 60 * MIN ? ' alt' : '');
+}
+$('pille').onclick = () => { if (D && D._neu) { D = D._neu; feedNr = D.feeds; } $('pille').style.display = 'none'; zeichnen(true); scrollTo(0, 0); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { laden(true); gistHolen(); } });
+setInterval(() => { if (!document.hidden) laden(true); }, 5 * MIN);
+setInterval(() => D && standAnzeigen((D._neu || D).stand), MIN);
+
+/* ---------- Ansicht ---------- */
+const istGem = a => feedNr[a.f] && feedNr[a.f].gem;
+function seiten() { return [...new Set(feedNr.map(f => f.seite))]; }
+
+function zeichnen(neuerSchnappschuss) {
+  if (neuerSchnappschuss || !schnapp) schnapp = new Set(Object.keys(D.artikel).filter(id => !gelesen[id]));
+  standAnzeigen(D.stand);
+  reiterZeichnen();
+  beobachter.disconnect();
+  const m = $('inhalt'); m.replaceChildren();
+  if (reiter === '⚙') return einstellungen(m);
+  const passt = id => {
+    const a = D.artikel[id]; if (!a || !schnapp.has(id)) return false;
+    if (reiter === '💎 Gems') return istGem(a);
+    if (reiter !== 'Alle') return feedNr[a.f] && feedNr[a.f].seite === reiter;
+    return true;
+  };
+  if (reiter === '💎 Gems') {
+    const ids = Object.keys(D.artikel).filter(passt).sort((x, y) => D.artikel[y].p - D.artikel[x].p);
+    if (!ids.length) return m.append(leer('💎', 'Keine ungelesenen Beiträge aus seltenen Quellen.'));
+    const k = el('div', 'karte'); ids.forEach(id => k.append(artikelZeile(id))); m.append(k); return;
+  }
+  const gruppen = D.gruppen.map(g => ({ g, ids: g.a.filter(passt) })).filter(x => x.ids.length)
+    .sort((x, y) => y.ids.length - x.ids.length || D.artikel[y.ids[0]].p - D.artikel[x.ids[0]].p);
+  if (!gruppen.length) return m.append(leer('✓', 'Alles gelesen. Neue Meldungen erscheinen hier automatisch.'));
+  let einzelKopf = false;
+  for (const { g, ids } of gruppen) {
+    if (ids.length === 1) {
+      if (!einzelKopf) { m.append(el('div', 'abschnitt', 'Einzelmeldungen')); einzelKopf = true; }
+      const box = el('div', 'einzel'); box.append(artikelZeile(ids[0])); m.append(box); continue;
+    }
+    m.append(gruppenKarte(g, ids));
+  }
+}
+function leer(sym, t) { const d = el('div', 'leer'); d.append(el('b', '', sym), document.createTextNode(t)); return d; }
+
+function reiterZeichnen() {
+  const n = $('reiter'); n.replaceChildren();
+  const zahl = f => Object.entries(D.artikel).filter(([id, a]) => !gelesen[id] && f(a)).length;
+  const liste = [['Alle', () => true], ...seiten().map(s => [s, a => feedNr[a.f] && feedNr[a.f].seite === s]), ['💎 Gems', istGem], ['⚙', null]];
+  if (!liste.some(([t]) => t === reiter)) reiter = 'Alle';
+  for (const [t, f] of liste) {
+    const b = el('button', t === reiter ? 'an' : '', t); b.type = 'button';
+    if (f) b.append(el('span', 'z', String(zahl(f))));
+    b.onclick = () => { reiter = t; schreib('fl.reiter', t); zeichnen(true); scrollTo(0, 0); };
+    n.append(b);
+  }
+}
+
+function bildEl(url, cls) {
+  const u = sichereUrl(url); if (!u) return null;
+  const i = el('img', cls); i.loading = 'lazy'; i.decoding = 'async'; i.referrerPolicy = 'no-referrer'; i.alt = '';
+  i.onerror = () => i.remove(); i.src = u; return i;
+}
+
+function gruppenKarte(g, ids) {
+  const k = el('article', 'karte'); k.dataset.ids = ids.join(',');
+  const bilder = [...new Set(ids.map(id => sichereUrl(D.artikel[id].b)).filter(Boolean))].slice(0, 3);   // die 3 neuesten Bilder (Wunsch des Nutzers)
+  if (bilder.length) { const s = el('div', 'bilder'); bilder.forEach(u => { const i = bildEl(u); if (i) s.append(i); }); k.append(s); }
+  const kk = el('div', 'kk');
+  const quellen = [...new Set(ids.map(id => feedNr[D.artikel[id].f] && feedNr[D.artikel[id].f].name).filter(Boolean))];
+  kk.append(el('div', 'meta', `${ids.length} neu · ${quellen.length} ${quellen.length === 1 ? 'Quelle' : 'Quellen'} · ${wann(D.artikel[ids[0]].p)}`),
+            el('h2', '', g.titel), el('div', 'quellen', quellen.join(' · ') + (offen.has(g.id) ? '  ▲' : '  ▼')));
+  k.append(kk);
+  const auf = el('div', 'auf');
+  const fuellen = () => { auf.replaceChildren(); ids.forEach(id => auf.append(artikelZeile(id))); };
+  if (offen.has(g.id)) { fuellen(); k.append(auf); }
+  kk.onclick = () => {
+    if (offen.has(g.id)) { offen.delete(g.id); auf.remove(); } else { offen.add(g.id); fuellen(); k.append(auf); }
+    schreib('fl.offen', [...offen]); kk.lastChild.textContent = quellen.join(' · ') + (offen.has(g.id) ? '  ▲' : '  ▼');
+  };
+  kk.dataset.ids = ids.join(',');
+  beobachter.observe(kk);
+  return k;
+}
+
+function artikelZeile(id) {
+  const a = D.artikel[id], f = feedNr[a.f] || { name: '?' };
+  const z = el('div', 'art'); z.dataset.ids = id;
+  const tx = el('div', 'tx');
+  const q = el('div', 'q'); q.append(el('b', '', f.name), document.createTextNode(' · ' + wann(a.p)));
+  const link = el('a', '', a.t); const u = sichereUrl(a.l); if (u) { link.href = u; link.target = '_blank'; link.rel = 'noopener noreferrer'; }
+  tx.append(q, link);
+  if (a.s) { const p = el('p', '', a.s); p.onclick = () => p.classList.toggle('voll'); tx.append(p); }
+  z.append(tx);
+  const i = bildEl(a.b); if (i) z.append(i);
+  beobachter.observe(z);
+  return z;
+}
+
+/* ---------- Gelesen: sobald etwas die obere Bildschirmhälfte erreicht ---------- */
+const beobachter = new IntersectionObserver(eintraege => {
+  let neu = false;
+  for (const e of eintraege) {
+    if (!e.isIntersecting) continue;
+    for (const id of (e.target.dataset.ids || '').split(',')) if (id && !gelesen[id]) { gelesen[id] = Date.now(); neu = true; }
+    beobachter.unobserve(e.target);
+  }
+  if (neu) { schreib('fl.gelesen', gelesen); reiterZahlen(); gistSpaeter(); }
+}, { rootMargin: '0px 0px -50% 0px', threshold: 0 });
+function reiterZahlen() { if (D) reiterZeichnen(); }
+
+/* ---------- Abgleich über ein privates GitHub-Gist ---------- */
+let gTimer = null;
+const token = () => lies('fl.token', '');
+async function gh(pfad, opt = {}) {
+  const r = await fetch('https://api.github.com' + pfad, Object.assign({}, opt, { headers: Object.assign({ Authorization: 'Bearer ' + token(), Accept: 'application/vnd.github+json' }, opt.headers || {}) }));
+  if (!r.ok) throw new Error('GitHub ' + r.status);
+  return r.status === 204 ? null : r.json();
+}
+async function gistFinden() {
+  let id = lies('fl.gist', '');
+  if (id) return id;
+  for (let s = 1; s <= 10; s++) {
+    const l = await gh('/gists?per_page=100&page=' + s);
+    const t = l.find(g => g.files && g.files[GIST_NAME]); if (t) { schreib('fl.gist', t.id); return t.id; }
+    if (l.length < 100) break;
+  }
+  const n = await gh('/gists', { method: 'POST', body: JSON.stringify({ description: 'Feed-Leser: gelesen', public: false, files: { [GIST_NAME]: { content: '{}' } } }) });
+  schreib('fl.gist', n.id); return n.id;
+}
+let gistStatus = 'nicht verbunden';
+async function gistHolen() {
+  if (!token()) return;
+  try {
+    const id = await gistFinden(); const g = await gh('/gists/' + id);
+    const f = g.files[GIST_NAME]; let fern = {};
+    if (f) fern = JSON.parse(f.truncated ? await (await fetch(f.raw_url)).text() : f.content || '{}');
+    let neu = false;
+    for (const [k, v] of Object.entries(fern)) if (!gelesen[k]) { gelesen[k] = v; neu = true; }
+    aufraeumen(); schreib('fl.gelesen', gelesen);
+    gistStatus = 'verbunden · abgeglichen ' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    if (neu && D) reiterZeichnen();
+    if (Object.keys(gelesen).some(k => !(k in fern))) gistSpaeter();
+  } catch (e) { gistStatus = 'Fehler: ' + e.message; }
+  if (reiter === '⚙' && D) zeichnen(false);
+}
+function gistSpaeter() { if (!token()) return; clearTimeout(gTimer); gTimer = setTimeout(gistSchreiben, 4000); }
+async function gistSchreiben() {
+  try {
+    const id = await gistFinden(); aufraeumen();
+    await gh('/gists/' + id, { method: 'PATCH', body: JSON.stringify({ files: { [GIST_NAME]: { content: JSON.stringify(gelesen) } } }) });
+    gistStatus = 'verbunden · gespeichert ' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  } catch (e) { gistStatus = 'Fehler beim Speichern: ' + e.message; }
+}
+function aufraeumen() {   // nur Vermerke zu Artikeln, die es nicht mehr gibt und die älter als 10 Tage sind
+  if (!D) return; const g = Date.now() - 10 * TAG;
+  for (const [k, v] of Object.entries(gelesen)) if (!(k in D.artikel) && v < g) delete gelesen[k];
+}
+
+/* ---------- Einstellungen ---------- */
+function einstellungen(m) {
+  const b = el('div', 'box');
+  b.append(el('h3', '', 'Gelesen auf allen Geräten'),
+    el('div', '', 'Damit Handy und Mac wissen, was du schon gesehen hast, speichert die Seite eine Liste in einem privaten Gist deines GitHub-Kontos.'),
+    el('small', '', 'Schlüssel anlegen: github.com → Settings → Developer settings → Personal access tokens → Fine-grained → Account permissions → Gists: Read and write. Der Schlüssel bleibt nur in diesem Browser.'));
+  const inp = el('input'); inp.type = 'password'; inp.placeholder = token() ? 'Schlüssel gespeichert' : 'GitHub-Schlüssel einfügen'; inp.autocomplete = 'off';
+  const ok = el('button', '', 'Verbinden'); ok.type = 'button';
+  ok.onclick = () => { if (inp.value.trim()) { schreib('fl.token', inp.value.trim()); localStorage.removeItem('fl.gist'); gistStatus = 'verbinde …'; zeichnen(false); gistHolen(); } };
+  const weg = el('button', 'zweit', 'Trennen'); weg.type = 'button';
+  weg.onclick = () => { localStorage.removeItem('fl.token'); localStorage.removeItem('fl.gist'); gistStatus = 'nicht verbunden'; zeichnen(false); };
+  b.append(inp, ok, weg, el('div', '', ''), el('small', '', 'Status: ' + (token() ? gistStatus : 'nicht verbunden')));
+  m.append(b);
+
+  const f = el('div', 'box'); f.append(el('h3', '', `Quellen (${feedNr.length})`));
+  for (const x of feedNr) {
+    const r = el('div', 'feed'); const l = el('div');
+    l.append(el('div', '', x.name + (x.gem ? ' 💎' : '')), el('small', '', `${x.seite} · ${x.beitraege7} Beiträge in 7 Tagen · ${x.url}`));
+    const s = x.fehler ? el('div', 'st f', `Fehler seit ${wann(x.fehlerSeit)}`) : el('div', 'st ok', x.letzterErfolg ? `ok · ${wann(x.letzterErfolg)}` : '–');
+    if (x.fehler) l.append(el('small', '', x.fehler));
+    r.append(l, s); f.append(r);
+  }
+  m.append(f);
+  const h = el('div', 'box'); h.append(el('h3', '', 'So funktioniert es'),
+    el('div', '', 'Ein Abruf auf GitHub holt etwa alle 5 Minuten alle Feeds und fasst gleiche Meldungen mit einem Ähnlichkeitsverfahren zu Themen zusammen, ohne Sprachmodell. Oben steht das Thema mit den meisten ungelesenen Beiträgen. Was die obere Bildschirmhälfte erreicht, gilt als gelesen. 💎 Gems sind Beiträge aus Quellen mit höchstens 3 Beiträgen pro Woche.'));
+  m.append(h);
+}
+
+gistHolen().then(() => laden(false));
+})();
+</script>
+</body>
+</html>

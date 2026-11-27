@@ -281,7 +281,7 @@ function aufraeumen() {   // nur Vermerke zu Artikeln, die es nicht mehr gibt un
 function einstellungen(m) {
   const b = el('div', 'box');
   b.append(el('h3', '', 'Gelesen auf allen Geräten'),
-    el('div', '', 'Damit Handy und Mac wissen, was du schon gesehen hast, speichert die Seite eine Liste in einem privaten Gist deines GitHub-Kontos.'),
+    el('div', '', 'Damit Handy und Computer wissen, was du schon gesehen hast, speichert die Seite eine Liste in einem privaten Gist deines GitHub-Kontos.'),
     el('small', '', 'Schlüssel anlegen: github.com → Settings → Developer settings → Personal access tokens → Fine-grained → Account permissions → Gists: Read and write. Der Schlüssel bleibt nur in diesem Browser.'));
   const inp = el('input'); inp.type = 'password'; inp.placeholder = token() ? 'Schlüssel gespeichert' : 'GitHub-Schlüssel einfügen'; inp.autocomplete = 'off';
   const ok = el('button', '', 'Verbinden'); ok.type = 'button';

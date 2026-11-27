@@ -347,18 +347,22 @@ function artikelZeile(id) {
   return z;
 }
 
-/* ---------- Gelesen: eine Gruppe (bzw. Einzelmeldung) gilt als gelesen, sobald der Anteil ANTEIL von ihr
-   über den oberen Rand (Unterkante der Kopfleiste) hinausgeschoben ist. Dann werden alle ihre Beiträge markiert. ---------- */
-const ANTEIL = 0.9;
+/* ---------- Gelesen (automatisch beim Scrollen), in Lesereihenfolge:
+   - die erste Gruppe bzw. Meldung, sobald sie zu 20 % hinter dem oberen Rand (Unterkante der Kopfleiste) verschwunden ist,
+   - jede weitere, sobald die vorherige zu 90 % verschwunden ist (dann wird gerade sie angesehen).
+   Markiert werden immer alle Beiträge der Gruppe. ---------- */
+const ERSTE = 0.2, VORHERIGE = 0.9;
 let pruefTimer = 0;
 function pruefen() {
   const rand = document.querySelector('header').getBoundingClientRect().bottom;
+  const liste = [...document.querySelectorAll('.spur')];
+  const anteil = x => { const r = x.getBoundingClientRect(); return r.height ? (rand - r.top) / r.height : 0; };
   let neu = false;
-  document.querySelectorAll('.spur:not(.gelesen)').forEach(x => {
-    const r = x.getBoundingClientRect();
-    const anteil = r.height ? (rand - r.top) / r.height : 0;
-    if (x.dataset.halten) { if (anteil < ANTEIL) delete x.dataset.halten; return; }
-    if (!r.height || anteil < ANTEIL) return;
+  liste.forEach((x, i) => {
+    if (x.classList.contains('gelesen')) return;
+    const faellig = i === 0 ? anteil(x) >= ERSTE : anteil(liste[i - 1]) >= VORHERIGE;
+    if (x.dataset.halten) { if (!faellig) delete x.dataset.halten; return; }
+    if (!faellig) return;
     for (const id of (x.dataset.ids || '').split(',')) if (id && !ist(id)) { gelesen[id] = Date.now(); neu = true; }
     x.classList.add('gelesen');                                          // ausgegraut: gilt ab dem nächsten Laden als gelesen
   });
@@ -473,7 +477,7 @@ function einstellungen(m) {
   }
   m.append(f);
   const h = el('div', 'box'); h.append(el('h3', '', 'So funktioniert es'),
-    el('div', '', 'Ein Abruf auf GitHub holt etwa alle 5 Minuten alle Feeds und fasst gleiche Meldungen mit einem Ähnlichkeitsverfahren zu Themen zusammen, ohne Sprachmodell. Oben steht das Thema mit den meisten ungelesenen Beiträgen. Ein Thema wird grau, sobald es zu 90 % hinter dem oberen Rand verschwunden ist; dann gelten alle seine Beiträge ab dem nächsten Laden als gelesen. Ein Thema nach links wischen markiert es als gelesen, nach rechts wischen holt es wieder als ungelesen zurück; „↶ Gelesenes zurückholen“ zeigt alles Gelesene nach Besuchen (ein Besuch endet nach 30 Minuten ohne Lesen). Oben wählst du den Zeitraum: Heute (seit 0 Uhr), Diese Woche (seit Montag) oder Alle; gezeigt und markiert wird nur, was in diesem Zeitraum erschienen ist. 💎 Gems sind Beiträge aus Quellen mit höchstens 3 Beiträgen pro Woche.'));
+    el('div', '', 'Ein Abruf auf GitHub holt etwa alle 5 Minuten alle Feeds und fasst gleiche Meldungen mit einem Ähnlichkeitsverfahren zu Themen zusammen, ohne Sprachmodell. Oben steht das Thema mit den meisten ungelesenen Beiträgen. Beim Scrollen wird das Thema grau, das du gerade ansiehst: das erste, sobald es zu 20 % hinter dem oberen Rand verschwunden ist, jedes weitere, sobald das vorherige zu 90 % verschwunden ist. Dann gelten alle seine Beiträge ab dem nächsten Laden als gelesen. Ein Thema nach links wischen markiert es als gelesen, nach rechts wischen holt es wieder als ungelesen zurück; „↶ Gelesenes zurückholen“ zeigt alles Gelesene nach Besuchen (ein Besuch endet nach 30 Minuten ohne Lesen). Oben wählst du den Zeitraum: Heute (seit 0 Uhr), Diese Woche (seit Montag) oder Alle; gezeigt und markiert wird nur, was in diesem Zeitraum erschienen ist. 💎 Gems sind Beiträge aus Quellen mit höchstens 3 Beiträgen pro Woche.'));
   m.append(h);
 }
 

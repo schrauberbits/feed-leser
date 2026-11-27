@@ -66,7 +66,22 @@ main{padding:12px 12px calc(env(safe-area-inset-bottom) + 50vh)}
 .art img{width:92px;height:92px;object-fit:cover;border-radius:10px;flex:none;background:var(--chip)}
 .einzel{background:var(--card);border-radius:14px;margin-bottom:8px;box-shadow:0 1px 3px #0001}
 .zurueck{display:block;margin:0 auto 12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13.5px;padding:7px 14px;border-radius:18px}
-@media (min-width:900px){main>.zurueck{grid-column:1/-1}}
+@media (min-width:900px){main>.zurueck,main>.besuch,main>.hinweis{grid-column:1/-1}}
+.spur{touch-action:pan-y;position:relative}
+.spur.wisch{transition:none}
+.spur.zurueckgeholt{outline:2px solid var(--acc);outline-offset:-2px}
+.besuch{background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:12px;box-shadow:0 1px 3px #0001}
+.besuch .bk{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.besuch h3{margin:0;font-size:15.5px}
+.besuch small{color:var(--mut)}
+.besuch button,.besuch summary{font:inherit;font-size:13.5px}
+.besuch button{border:0;border-radius:10px;padding:7px 12px;background:var(--ink);color:var(--bg);white-space:nowrap}
+.besuch summary{cursor:pointer;color:var(--mut);margin-top:8px}
+.besuch .bz{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.besuch .bz button{background:var(--chip);color:var(--ink);padding:4px 10px}
+.hinweis{text-align:center;color:var(--mut);font-size:13px;margin:0 0 12px}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:20px;font-size:14px;z-index:9;opacity:0;transition:opacity .25s;pointer-events:none}
+.toast.an{opacity:1}
 .abschnitt{font-size:12px;font-weight:700;color:var(--mut);letter-spacing:.5px;text-transform:uppercase;margin:18px 4px 8px}
 .leer{text-align:center;color:var(--mut);padding:48px 16px}
 .leer b{display:block;font-size:40px;margin-bottom:6px}
@@ -90,6 +105,7 @@ main{padding:12px 12px calc(env(safe-area-inset-bottom) + 50vh)}
   <div id="zeit" class="zeit"></div>
 </header>
 <button id="pille" class="pille" type="button">↻ Neue Meldungen</button>
+<div id="toast" class="toast"></div>
 <main id="inhalt"><div class="leer"><b>⏳</b>Meldungen werden geladen …</div></main>
 
 <script>
@@ -175,7 +191,8 @@ function zeichnen(neuerSchnappschuss) {
   reiterZeichnen();
   const m = $('inhalt'); m.replaceChildren();
   if (reiter === '⚙') return einstellungen(m);
-  const zb = el('button', 'zurueck'); zb.id = 'zurueck'; zb.type = 'button'; zb.onclick = zurueckholen; m.append(zb); rueckKnopf();
+  if (reiter === '↶') return zurueckAnsicht(m);
+  const zb = el('button', 'zurueck'); zb.id = 'zurueck'; zb.type = 'button'; zb.onclick = () => { reiter = '↶'; zeichnen(false); scrollTo(0, 0); }; m.append(zb); rueckKnopf();
   const passt = id => {
     const a = D.artikel[id]; if (!a || !schnapp.has(id) || !imZeitraum(a)) return false;
     if (reiter === '💎 Gems') return istGem(a);
@@ -200,18 +217,58 @@ function zeichnen(neuerSchnappschuss) {
   }
   pruefen();
 }
-/* Zurückholen: alles, was seit Beginn des letzten Besuchs als gelesen markiert wurde */
-function zuletzt() { const ab = besuch.vorher || besuch.start; return Object.entries(gelesen).filter(([k, v]) => v > 0 && v >= ab && k in D.artikel).map(([k]) => k); }
+/* Zurückholen, nach Besuchen gruppiert: Gelesen-Vermerke mit weniger als 30 Minuten Abstand gehören zu einem Besuch. */
+function besuche() {
+  const v = Object.entries(gelesen).filter(([k, t]) => t > 0 && k in D.artikel).sort((x, y) => y[1] - x[1]);
+  const out = [];
+  for (const [id, t] of v) {
+    const b = out[out.length - 1];
+    if (b && b.von - t <= 30 * MIN) { b.ids.push(id); b.von = t; } else out.push({ bis: t, von: t, ids: [id] });
+  }
+  return out;
+}
 function rueckKnopf() {
   const b = $('zurueck'); if (!b || !D) return;
-  const n = zuletzt().length;
+  const bs = besuche(), n = bs.reduce((s, x) => s + x.ids.length, 0);
   b.style.display = n ? '' : 'none';
-  b.textContent = `↶ ${n} zuletzt gelesene zurückholen`;
+  b.textContent = `↶ Gelesenes zurückholen · ${bs.length} ${bs.length === 1 ? 'Besuch' : 'Besuche'}, ${n} Meldungen`;
 }
-function zurueckholen() {
-  const ids = zuletzt(); if (!ids.length) return;
-  const t = Date.now(); ids.forEach(id => { gelesen[id] = -t; });
-  schreib('fl.gelesen', gelesen); gistSpaeter(); zeichnen(true); scrollTo(0, 0);
+function alsUngelesen(ids) {
+  const t = Date.now(); let n = 0;
+  ids.forEach(id => { if (ist(id)) { gelesen[id] = -t; n++; } });
+  if (n) { schreib('fl.gelesen', gelesen); gistSpaeter(); }
+  return n;
+}
+function zeigeToast(t) { const x = $('toast'); x.textContent = t; x.classList.add('an'); clearTimeout(x._t); x._t = setTimeout(() => x.classList.remove('an'), 2200); }
+function besuchTitel(b) {
+  const d = new Date(b.von), heute = new Date(); heute.setHours(0, 0, 0, 0);
+  const tag = d >= heute ? 'Heute' : d >= heute - TAG ? 'Gestern' : d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'numeric' });
+  const uhr = x => new Date(x).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  return `${tag}, ${uhr(b.von)}${uhr(b.bis) !== uhr(b.von) ? '–' + uhr(b.bis) : ''} Uhr`;
+}
+function zurueckAnsicht(m) {
+  const bs = besuche();
+  m.append(el('div', 'hinweis', 'Gelesenes nach Besuchen. Tipp: In der Übersicht ein Thema nach rechts wischen holt es einzeln zurück, nach links wischen markiert es als gelesen.'));
+  if (!bs.length) return m.append(leer('↶', 'Nichts zum Zurückholen.'));
+  for (const b of bs) {
+    const box = el('div', 'besuch'), kopf = el('div', 'bk'), l = el('div');
+    l.append(el('h3', '', besuchTitel(b)), el('small', '', `${b.ids.length} ${b.ids.length === 1 ? 'Meldung' : 'Meldungen'}`));
+    const k = el('button', '', 'Alle zurückholen'); k.type = 'button';
+    k.onclick = () => { const n = alsUngelesen(b.ids); zeigeToast(`${n} Meldungen wieder ungelesen`); zeichnen(true); };
+    kopf.append(l, k); box.append(kopf);
+    const det = el('details'); det.append(el('summary', '', 'Meldungen anzeigen'));
+    det.ontoggle = () => {
+      if (!det.open || det._voll) return; det._voll = true;
+      b.ids.slice().sort((x, y) => D.artikel[y].p - D.artikel[x].p).forEach(id => {
+        const a = D.artikel[id], z = el('div', 'bz'), t = el('div');
+        t.append(el('div', '', a.t), el('small', '', (feedNr[a.f] || { name: '?' }).name + ' · ' + wann(a.p)));
+        const r = el('button', '', '↶'); r.type = 'button'; r.title = 'Wieder ungelesen';
+        r.onclick = () => { alsUngelesen([id]); z.remove(); zeigeToast('Wieder ungelesen'); reiterZeichnen(); };
+        z.append(t, r); det.append(z);
+      });
+    };
+    box.append(det); m.append(box);
+  }
 }
 function leer(sym, t) { const d = el('div', 'leer'); d.append(el('b', '', sym), document.createTextNode(t)); return d; }
 
@@ -219,14 +276,14 @@ function reiterZeichnen() {
   const n = $('reiter'); n.replaceChildren();
   const zahl = f => Object.entries(D.artikel).filter(([id, a]) => !ist(id) && imZeitraum(a) && f(a)).length;
   const liste = [['Alle', () => true], ...seiten().map(s => [s, a => feedNr[a.f] && feedNr[a.f].seite === s]), ['💎 Gems', istGem], ['⚙', null]];
-  if (!liste.some(([t]) => t === reiter)) reiter = 'Alle';
+  if (reiter !== '↶' && !liste.some(([t]) => t === reiter)) reiter = 'Alle';
   for (const [t, f] of liste) {
     const b = el('button', t === reiter ? 'an' : '', t); b.type = 'button';
     if (f) b.append(el('span', 'z', String(zahl(f))));
     b.onclick = () => { reiter = t; schreib('fl.reiter', t); zeichnen(true); scrollTo(0, 0); };
     n.append(b);
   }
-  const z = $('zeit'); z.replaceChildren(); z.style.display = reiter === '⚙' ? 'none' : '';
+  const z = $('zeit'); z.replaceChildren(); z.style.display = (reiter === '⚙' || reiter === '↶') ? 'none' : '';
   const fNow = reiter === '💎 Gems' ? istGem : reiter === 'Alle' ? () => true : a => feedNr[a.f] && feedNr[a.f].seite === reiter;
   for (const [k, t] of [['heute', 'Heute'], ['woche', 'Diese Woche'], ['alle', 'Alle']]) {
     const b = el('button', k === zeitraum ? 'an' : '', t); b.type = 'button';
@@ -290,21 +347,57 @@ function artikelZeile(id) {
   return z;
 }
 
-/* ---------- Gelesen: eine Gruppe (bzw. Einzelmeldung) gilt als gelesen, sobald 30 % von ihr
-   über den oberen Rand (Unterkante der Kopfleiste) hinausgeschoben sind. Dann werden alle ihre Beiträge markiert. ---------- */
-const ANTEIL = 0.3;
+/* ---------- Gelesen: eine Gruppe (bzw. Einzelmeldung) gilt als gelesen, sobald der Anteil ANTEIL von ihr
+   über den oberen Rand (Unterkante der Kopfleiste) hinausgeschoben ist. Dann werden alle ihre Beiträge markiert. ---------- */
+const ANTEIL = 0.9;
 let pruefTimer = 0;
 function pruefen() {
   const rand = document.querySelector('header').getBoundingClientRect().bottom;
   let neu = false;
   document.querySelectorAll('.spur:not(.gelesen)').forEach(x => {
     const r = x.getBoundingClientRect();
-    if (!r.height || (rand - r.top) / r.height < ANTEIL) return;
+    const anteil = r.height ? (rand - r.top) / r.height : 0;
+    if (x.dataset.halten) { if (anteil < ANTEIL) delete x.dataset.halten; return; }
+    if (!r.height || anteil < ANTEIL) return;
     for (const id of (x.dataset.ids || '').split(',')) if (id && !ist(id)) { gelesen[id] = Date.now(); neu = true; }
     x.classList.add('gelesen');                                          // ausgegraut: gilt ab dem nächsten Laden als gelesen
   });
   if (neu) { schreib('fl.gelesen', gelesen); besuch.letzte = Date.now(); schreib('fl.besuch', besuch); reiterZahlen(); rueckKnopf(); gistSpaeter(); }
 }
+/* Wischen: nach links = als gelesen markieren, nach rechts = wieder als ungelesen zurückholen */
+let wisch = null;
+document.addEventListener('pointerdown', e => {
+  const x = e.target.closest('.spur'); if (!x || e.button > 0) return;
+  wisch = { x, sx: e.clientX, sy: e.clientY, dx: 0, aktiv: false, id: e.pointerId };
+});
+document.addEventListener('pointermove', e => {
+  if (!wisch || e.pointerId !== wisch.id) return;
+  const dx = e.clientX - wisch.sx, dy = e.clientY - wisch.sy;
+  if (!wisch.aktiv) { if (Math.abs(dy) > 12) { wisch = null; return; } if (Math.abs(dx) > 12) wisch.aktiv = true; else return; }
+  wisch.dx = dx; wisch.x.classList.add('wisch'); wisch.x.style.transform = `translateX(${wisch.dx}px)`;
+});
+function wischEnde(e) {
+  if (!wisch || (e && e.pointerId !== wisch.id)) return;
+  const { x, dx, aktiv } = wisch; wisch = null;
+  x.classList.remove('wisch'); x.style.transform = '';
+  if (!aktiv) return;
+  x._wischte = true; setTimeout(() => { x._wischte = false; }, 350);
+  const ids = (x.dataset.ids || '').split(',').filter(Boolean);
+  if (dx <= -80) {                                   // links: gelesen
+    let n = 0; ids.forEach(id => { if (!ist(id)) { gelesen[id] = Date.now(); n++; } });
+    if (n) { schreib('fl.gelesen', gelesen); besuch.letzte = Date.now(); schreib('fl.besuch', besuch); gistSpaeter(); }
+    x.classList.add('gelesen'); x.classList.remove('zurueckgeholt'); delete x.dataset.halten;
+    zeigeToast(n ? (n === 1 ? 'Als gelesen markiert' : `${n} Meldungen als gelesen markiert`) : 'War schon gelesen');
+  } else if (dx >= 80) {                             // rechts: zurückholen
+    const n = alsUngelesen(ids);
+    x.classList.remove('gelesen'); x.dataset.halten = '1'; x.classList.add('zurueckgeholt');
+    zeigeToast(n ? (n === 1 ? 'Wieder ungelesen' : `${n} Meldungen wieder ungelesen`) : 'War noch ungelesen');
+  } else return;
+  reiterZeichnen(); rueckKnopf();
+}
+document.addEventListener('pointerup', wischEnde);
+document.addEventListener('pointercancel', wischEnde);
+document.addEventListener('click', e => { const x = e.target.closest('.spur'); if (x && x._wischte) { e.preventDefault(); e.stopPropagation(); } }, true);
 addEventListener('scroll', () => { if (!pruefTimer) pruefTimer = requestAnimationFrame(() => { pruefTimer = 0; pruefen(); }); }, { passive: true });
 function reiterZahlen() { if (D) reiterZeichnen(); }
 
@@ -380,7 +473,7 @@ function einstellungen(m) {
   }
   m.append(f);
   const h = el('div', 'box'); h.append(el('h3', '', 'So funktioniert es'),
-    el('div', '', 'Ein Abruf auf GitHub holt etwa alle 5 Minuten alle Feeds und fasst gleiche Meldungen mit einem Ähnlichkeitsverfahren zu Themen zusammen, ohne Sprachmodell. Oben steht das Thema mit den meisten ungelesenen Beiträgen. Ein Thema wird grau, sobald du es zu 30 % über den oberen Rand geschoben hast; dann gelten alle seine Beiträge ab dem nächsten Laden als gelesen. Mit „↶ zuletzt gelesene zurückholen“ machst du das für den letzten und den laufenden Besuch rückgängig (ein Besuch endet nach 30 Minuten ohne Lesen). Oben wählst du den Zeitraum: Heute (seit 0 Uhr), Diese Woche (seit Montag) oder Alle; gezeigt und markiert wird nur, was in diesem Zeitraum erschienen ist. 💎 Gems sind Beiträge aus Quellen mit höchstens 3 Beiträgen pro Woche.'));
+    el('div', '', 'Ein Abruf auf GitHub holt etwa alle 5 Minuten alle Feeds und fasst gleiche Meldungen mit einem Ähnlichkeitsverfahren zu Themen zusammen, ohne Sprachmodell. Oben steht das Thema mit den meisten ungelesenen Beiträgen. Ein Thema wird grau, sobald es zu 90 % hinter dem oberen Rand verschwunden ist; dann gelten alle seine Beiträge ab dem nächsten Laden als gelesen. Ein Thema nach links wischen markiert es als gelesen, nach rechts wischen holt es wieder als ungelesen zurück; „↶ Gelesenes zurückholen“ zeigt alles Gelesene nach Besuchen (ein Besuch endet nach 30 Minuten ohne Lesen). Oben wählst du den Zeitraum: Heute (seit 0 Uhr), Diese Woche (seit Montag) oder Alle; gezeigt und markiert wird nur, was in diesem Zeitraum erschienen ist. 💎 Gems sind Beiträge aus Quellen mit höchstens 3 Beiträgen pro Woche.'));
   m.append(h);
 }
 

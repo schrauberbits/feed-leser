@@ -61,6 +61,8 @@ main{padding:12px 12px calc(env(safe-area-inset-bottom) + 50vh)}
 .art p.voll{display:block}
 .art img{width:92px;height:92px;object-fit:cover;border-radius:10px;flex:none;background:var(--chip)}
 .einzel{background:var(--card);border-radius:14px;margin-bottom:8px;box-shadow:0 1px 3px #0001}
+.zurueck{display:block;margin:0 auto 12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13.5px;padding:7px 14px;border-radius:18px}
+@media (min-width:900px){main>.zurueck{grid-column:1/-1}}
 .abschnitt{font-size:12px;font-weight:700;color:var(--mut);letter-spacing:.5px;text-transform:uppercase;margin:18px 4px 8px}
 .leer{text-align:center;color:var(--mut);padding:48px 16px}
 .leer b{display:block;font-size:40px;margin-bottom:6px}
@@ -99,7 +101,12 @@ const MIN = 60000, TAG = 24 * 60 * MIN;
 /* ---------- Speicher (Browser) ---------- */
 const lies = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const schreib = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { zeigeHinweis('Speichern im Browser nicht möglich: ' + e.message); } };
-let gelesen = lies('fl.gelesen', {});           // id -> Zeitpunkt
+let gelesen = lies('fl.gelesen', {});           // id -> Zeitpunkt (positiv = gelesen, negativ = zurückgeholt am)
+const ist = id => (gelesen[id] || 0) > 0;
+/* Besuch: neuer Besuch, wenn seit der letzten Aktivität mehr als 30 Minuten vergangen sind */
+let besuch = lies('fl.besuch', { start: 0, vorher: 0, letzte: 0 });
+if (Date.now() - besuch.letzte > 30 * 60000) besuch = { start: Date.now(), vorher: besuch.start, letzte: Date.now() };
+schreib('fl.besuch', besuch);
 let reiter = lies('fl.reiter', 'Alle');
 let offen = new Set(lies('fl.offen', []));       // aufgeklappte Gruppen
 
@@ -150,12 +157,13 @@ const istGem = a => feedNr[a.f] && feedNr[a.f].gem;
 function seiten() { return [...new Set(feedNr.map(f => f.seite))]; }
 
 function zeichnen(neuerSchnappschuss) {
-  if (neuerSchnappschuss || !schnapp) schnapp = new Set(Object.keys(D.artikel).filter(id => !gelesen[id]));
+  if (neuerSchnappschuss || !schnapp) schnapp = new Set(Object.keys(D.artikel).filter(id => !ist(id)));
   standAnzeigen(D.stand);
   reiterZeichnen();
-  beobachter.disconnect();
+  beobachter.disconnect(); scrollAktiv = false;
   const m = $('inhalt'); m.replaceChildren();
   if (reiter === '⚙') return einstellungen(m);
+  const zb = el('button', 'zurueck'); zb.id = 'zurueck'; zb.type = 'button'; zb.onclick = zurueckholen; m.append(zb); rueckKnopf();
   const passt = id => {
     const a = D.artikel[id]; if (!a || !schnapp.has(id)) return false;
     if (reiter === '💎 Gems') return istGem(a);
@@ -179,11 +187,24 @@ function zeichnen(neuerSchnappschuss) {
     m.append(gruppenKarte(g, ids));
   }
 }
+/* Zurückholen: alles, was seit Beginn des letzten Besuchs als gelesen markiert wurde */
+function zuletzt() { const ab = besuch.vorher || besuch.start; return Object.entries(gelesen).filter(([k, v]) => v > 0 && v >= ab && k in D.artikel).map(([k]) => k); }
+function rueckKnopf() {
+  const b = $('zurueck'); if (!b || !D) return;
+  const n = zuletzt().length;
+  b.style.display = n ? '' : 'none';
+  b.textContent = `↶ ${n} zuletzt gelesene zurückholen`;
+}
+function zurueckholen() {
+  const ids = zuletzt(); if (!ids.length) return;
+  const t = Date.now(); ids.forEach(id => { gelesen[id] = -t; });
+  schreib('fl.gelesen', gelesen); gistSpaeter(); zeichnen(true); scrollTo(0, 0);
+}
 function leer(sym, t) { const d = el('div', 'leer'); d.append(el('b', '', sym), document.createTextNode(t)); return d; }
 
 function reiterZeichnen() {
   const n = $('reiter'); n.replaceChildren();
-  const zahl = f => Object.entries(D.artikel).filter(([id, a]) => !gelesen[id] && f(a)).length;
+  const zahl = f => Object.entries(D.artikel).filter(([id, a]) => !ist(id) && f(a)).length;
   const liste = [['Alle', () => true], ...seiten().map(s => [s, a => feedNr[a.f] && feedNr[a.f].seite === s]), ['💎 Gems', istGem], ['⚙', null]];
   if (!liste.some(([t]) => t === reiter)) reiter = 'Alle';
   for (const [t, f] of liste) {
@@ -251,16 +272,23 @@ function artikelZeile(id) {
 }
 
 /* ---------- Gelesen: sobald etwas die obere Bildschirmhälfte erreicht ---------- */
+let scrollAktiv = false;   // erst nach dem ersten Scrollen markieren (nach dem Laden oder Zurückholen)
+addEventListener('scroll', () => {
+  if (scrollAktiv || scrollY < 8) return;
+  scrollAktiv = true;
+  document.querySelectorAll('[data-ids]:not(.gelesen)').forEach(x => { if (x.classList.contains('kk') || x.classList.contains('art')) { beobachter.unobserve(x); beobachter.observe(x); } });
+}, { passive: true });
 const beobachter = new IntersectionObserver(eintraege => {
   let neu = false;
+  if (!scrollAktiv) return;
   for (const e of eintraege) {
     if (!e.isIntersecting) continue;
-    for (const id of (e.target.dataset.ids || '').split(',')) if (id && !gelesen[id]) { gelesen[id] = Date.now(); neu = true; }
+    for (const id of (e.target.dataset.ids || '').split(',')) if (id && !ist(id)) { gelesen[id] = Date.now(); neu = true; }
     e.target.classList.add('gelesen');                                   // ausgegraut: gilt ab dem nächsten Laden als gelesen
     if (e.target.classList.contains('kk')) e.target.parentElement.classList.add('gelesen');
     beobachter.unobserve(e.target);
   }
-  if (neu) { schreib('fl.gelesen', gelesen); reiterZahlen(); gistSpaeter(); }
+  if (neu) { schreib('fl.gelesen', gelesen); besuch.letzte = Date.now(); schreib('fl.besuch', besuch); reiterZahlen(); rueckKnopf(); gistSpaeter(); }
 }, { rootMargin: '0px 0px -50% 0px', threshold: 0 });
 function reiterZahlen() { if (D) reiterZeichnen(); }
 
@@ -291,11 +319,11 @@ async function gistHolen() {
     const f = g.files[GIST_NAME]; let fern = {};
     if (f) fern = JSON.parse(f.truncated ? await (await fetch(f.raw_url)).text() : f.content || '{}');
     let neu = false;
-    for (const [k, v] of Object.entries(fern)) if (!gelesen[k]) { gelesen[k] = v; neu = true; }
+    for (const [k, v] of Object.entries(fern)) if (Math.abs(v) > Math.abs(gelesen[k] || 0)) { gelesen[k] = v; neu = true; }
     aufraeumen(); schreib('fl.gelesen', gelesen);
     gistStatus = 'verbunden · abgeglichen ' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-    if (neu && D) reiterZeichnen();
-    if (Object.keys(gelesen).some(k => !(k in fern))) gistSpaeter();
+    if (neu && D) { reiterZeichnen(); rueckKnopf(); }
+    if (Object.entries(gelesen).some(([k, v]) => Math.abs(v) > Math.abs(fern[k] || 0))) gistSpaeter();
   } catch (e) { gistStatus = 'Fehler: ' + e.message; }
   if (reiter === '⚙' && D) zeichnen(false);
 }
@@ -309,7 +337,7 @@ async function gistSchreiben() {
 }
 function aufraeumen() {   // nur Vermerke zu Artikeln, die es nicht mehr gibt und die älter als 10 Tage sind
   if (!D) return; const g = Date.now() - 10 * TAG;
-  for (const [k, v] of Object.entries(gelesen)) if (!(k in D.artikel) && v < g) delete gelesen[k];
+  for (const [k, v] of Object.entries(gelesen)) if (!(k in D.artikel) && Math.abs(v) < g) delete gelesen[k];
 }
 
 /* ---------- Einstellungen ---------- */
@@ -336,7 +364,7 @@ function einstellungen(m) {
   }
   m.append(f);
   const h = el('div', 'box'); h.append(el('h3', '', 'So funktioniert es'),
-    el('div', '', 'Ein Abruf auf GitHub holt etwa alle 5 Minuten alle Feeds und fasst gleiche Meldungen mit einem Ähnlichkeitsverfahren zu Themen zusammen, ohne Sprachmodell. Oben steht das Thema mit den meisten ungelesenen Beiträgen. Was die obere Bildschirmhälfte erreicht, gilt als gelesen. 💎 Gems sind Beiträge aus Quellen mit höchstens 3 Beiträgen pro Woche.'));
+    el('div', '', 'Ein Abruf auf GitHub holt etwa alle 5 Minuten alle Feeds und fasst gleiche Meldungen mit einem Ähnlichkeitsverfahren zu Themen zusammen, ohne Sprachmodell. Oben steht das Thema mit den meisten ungelesenen Beiträgen. Was du beim Scrollen bis in die obere Bildschirmhälfte schiebst, wird grau und gilt ab dem nächsten Laden als gelesen. Mit „↶ zuletzt gelesene zurückholen“ machst du das für den letzten und den laufenden Besuch rückgängig (ein Besuch endet nach 30 Minuten ohne Lesen). 💎 Gems sind Beiträge aus Quellen mit höchstens 3 Beiträgen pro Woche.'));
   m.append(h);
 }
 

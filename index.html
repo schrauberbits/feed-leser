@@ -27,8 +27,26 @@ main{padding:12px 12px calc(env(safe-area-inset-bottom) + 50vh)}
 .karte{background:var(--card);border-radius:16px;margin-bottom:12px;box-shadow:0 1px 3px #0001;overflow:hidden}
 .bilder{display:flex;gap:2px;height:96px;background:var(--chip)}
 .bilder img{flex:1;min-width:0;height:100%;object-fit:cover;display:block}
-.kk{padding:11px 14px 12px;cursor:pointer}
+.kk{padding:12px 14px;cursor:pointer;display:flex;gap:12px;align-items:flex-start}
+.anz{flex:none;width:58px;text-align:center;border-right:1px solid var(--line);padding-right:10px}
+.anz b{display:block;font-size:30px;line-height:1;color:var(--acc);font-weight:800}
+.anz span{display:block;font-size:10.5px;color:var(--mut);margin-top:3px;line-height:1.2}
+.anz i{display:inline-block;margin-top:6px;font-style:normal;font-size:11px;font-weight:700;color:#fff;background:var(--acc);border-radius:8px;padding:1px 6px}
+.kopfinhalt{flex:1;min-width:0}
+.zeile{margin:5px 0 0}
+.zeile .wer{font-size:11.5px;color:var(--mut)}
+.zeile .wer em{font-style:normal;font-weight:700;text-transform:uppercase;letter-spacing:.3px;color:var(--acc);margin-right:4px}
+.zeile .sl{font-size:15.5px;line-height:1.28;font-weight:700}
+.zeile.erst .sl{font-weight:600;font-size:14.5px}
+@media (min-width:900px){
+  main{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;max-width:1280px;margin:0 auto}
+  main>.abschnitt,main>.leer{grid-column:1/-1}
+  main>.box{grid-column:1/-1}
+  .karte,.einzel{margin-bottom:0}
+  .bilder{height:120px}
+}
 .meta{font-size:11.5px;font-weight:700;color:var(--acc);letter-spacing:.2px;text-transform:uppercase}
+.karte.gelesen>.bilder,.karte.gelesen>.kk,.art.gelesen{opacity:.42;filter:grayscale(1);transition:opacity .4s,filter .4s}
 .karte h2{font-size:17px;line-height:1.25;margin:4px 0 6px}
 .quellen{font-size:12.5px;color:var(--mut)}
 .auf{border-top:1px solid var(--line)}
@@ -187,16 +205,31 @@ function gruppenKarte(g, ids) {
   const bilder = [...new Set(ids.map(id => sichereUrl(D.artikel[id].b)).filter(Boolean))].slice(0, 3);   // die 3 neuesten Bilder (Wunsch des Nutzers)
   if (bilder.length) { const s = el('div', 'bilder'); bilder.forEach(u => { const i = bildEl(u); if (i) s.append(i); }); k.append(s); }
   const kk = el('div', 'kk');
-  const quellen = [...new Set(ids.map(id => feedNr[D.artikel[id].f] && feedNr[D.artikel[id].f].name).filter(Boolean))];
-  kk.append(el('div', 'meta', `${ids.length} neu · ${quellen.length} ${quellen.length === 1 ? 'Quelle' : 'Quellen'} · ${wann(D.artikel[ids[0]].p)}`),
-            el('h2', '', g.titel), el('div', 'quellen', quellen.join(' · ') + (offen.has(g.id) ? '  ▲' : '  ▼')));
+  const alle = g.a.filter(id => D.artikel[id]);                      // ganze Gruppe, neueste zuerst
+  const quellen = [...new Set(alle.map(id => feedNr[D.artikel[id].f] && feedNr[D.artikel[id].f].name).filter(Boolean))];
+  const anz = el('div', 'anz');
+  anz.append(el('b', '', String(alle.length)), el('span', '', alle.length === 1 ? 'Beitrag' : 'Beiträge'));
+  if (ids.length < alle.length) anz.append(el('i', '', ids.length + ' neu'));
+  const inh = el('div', 'kopfinhalt');
+  const zeile = (id, wort, cls) => {
+    const a = D.artikel[id], f = feedNr[a.f] || { name: '?' };
+    const z = el('div', 'zeile ' + cls), w = el('div', 'wer');
+    w.append(el('em', '', wort), document.createTextNode(f.name + ' · ' + wann(a.p)));
+    z.append(w, el('div', 'sl', a.t)); return z;
+  };
+  inh.append(el('div', 'meta', `${quellen.length} ${quellen.length === 1 ? 'Quelle' : 'Quellen'} · ${wann(D.artikel[alle[0]].p)}`));
+  inh.append(zeile(alle[0], 'Zuletzt', 'letzt'));
+  if (alle.length > 1) inh.append(zeile(alle[alle.length - 1], 'Zuerst', 'erst'));
+  const ql = el('div', 'quellen', quellen.join(' · ') + (offen.has(g.id) ? '  ▲' : '  ▼')); ql.style.marginTop = '6px';
+  inh.append(ql);
+  kk.append(anz, inh);
   k.append(kk);
   const auf = el('div', 'auf');
   const fuellen = () => { auf.replaceChildren(); ids.forEach(id => auf.append(artikelZeile(id))); };
   if (offen.has(g.id)) { fuellen(); k.append(auf); }
   kk.onclick = () => {
     if (offen.has(g.id)) { offen.delete(g.id); auf.remove(); } else { offen.add(g.id); fuellen(); k.append(auf); }
-    schreib('fl.offen', [...offen]); kk.lastChild.textContent = quellen.join(' · ') + (offen.has(g.id) ? '  ▲' : '  ▼');
+    schreib('fl.offen', [...offen]); ql.textContent = quellen.join(' · ') + (offen.has(g.id) ? '  ▲' : '  ▼');
   };
   kk.dataset.ids = ids.join(',');
   beobachter.observe(kk);
@@ -223,6 +256,8 @@ const beobachter = new IntersectionObserver(eintraege => {
   for (const e of eintraege) {
     if (!e.isIntersecting) continue;
     for (const id of (e.target.dataset.ids || '').split(',')) if (id && !gelesen[id]) { gelesen[id] = Date.now(); neu = true; }
+    e.target.classList.add('gelesen');                                   // ausgegraut: gilt ab dem nächsten Laden als gelesen
+    if (e.target.classList.contains('kk')) e.target.parentElement.classList.add('gelesen');
     beobachter.unobserve(e.target);
   }
   if (neu) { schreib('fl.gelesen', gelesen); reiterZahlen(); gistSpaeter(); }

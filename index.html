@@ -64,6 +64,15 @@ main{padding:12px 12px calc(env(safe-area-inset-bottom) + 50vh)}
 .art p{margin:4px 0 0;font-size:13.5px;color:var(--mut);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .art p.voll{display:block}
 .art img{width:92px;height:92px;object-fit:cover;border-radius:10px;flex:none;background:var(--chip)}
+/* Aufgeklapptes Thema: Lese-Ansicht ohne Fotos, mit Logo und ganzer Zusammenfassung */
+.art img.logo,img.logo{height:20px;width:auto;max-width:88px;object-fit:contain;flex:none;background:#fff;border-radius:4px;padding:2px 4px;box-shadow:0 0 0 1px var(--line)}
+.art .q{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.karte.offen .bilder{display:none}
+.auf .art{display:block;padding:16px 16px 18px}
+.auf .art .q{font-size:12.5px;margin-bottom:7px}
+.auf .art a{font-size:17px;line-height:1.3}
+.auf .art p{display:block;overflow:visible;-webkit-line-clamp:unset;margin:8px 0 0;font-size:15.5px;line-height:1.55;color:var(--ink);opacity:.86}
+.auf .art a.weiter{display:inline-block;margin-top:9px;font-size:13.5px;font-weight:600;color:var(--acc)}
 .einzel{background:var(--card);border-radius:14px;margin-bottom:8px;box-shadow:0 1px 3px #0001}
 .zurueck{display:block;margin:0 auto 12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13.5px;padding:7px 14px;border-radius:18px}
 @media (min-width:900px){main>.zurueck,main>.besuch,main>.hinweis{grid-column:1/-1}}
@@ -324,43 +333,65 @@ function gruppenKarte(g, ids) {
   kk.append(anz, inh);
   k.append(kk);
   const auf = el('div', 'auf');
-  const fuellen = () => { auf.replaceChildren(); ids.forEach(id => auf.append(artikelZeile(id))); };
-  if (offen.has(g.id)) { fuellen(); k.append(auf); }
+  const fuellen = () => { auf.replaceChildren(); ids.forEach(id => auf.append(artikelZeile(id, true))); };
+  if (offen.has(g.id)) { fuellen(); k.append(auf); k.classList.add('offen'); }
   kk.onclick = () => {
-    if (offen.has(g.id)) { offen.delete(g.id); auf.remove(); } else { offen.add(g.id); fuellen(); k.append(auf); }
+    const vorher = kk.getBoundingClientRect().top;      // Kopf bleibt beim Auf- und Zuklappen an seiner Stelle
+    if (offen.has(g.id)) { offen.delete(g.id); auf.remove(); k.classList.remove('offen'); } else { offen.add(g.id); fuellen(); k.append(auf); k.classList.add('offen'); }
+    const versatz = kk.getBoundingClientRect().top - vorher; if (versatz) scrollBy(0, versatz);
     schreib('fl.offen', [...offen]); ql.textContent = quellen.join(' · ') + (offen.has(g.id) ? '  ▲' : '  ▼');
+    pruefen();
   };
   kk.dataset.ids = ids.join(',');
   return k;
 }
 
-function artikelZeile(id) {
+/* Logo der Nachrichtenseite: aus dem Feed (RSS image, Atom logo/icon); fehlt es dort, das Seitensymbol der Seite. */
+function logoEl(f) {
+  let u = sichereUrl(f.logo);
+  if (!u && sichereUrl(f.link)) { try { u = new URL('/favicon.ico', f.link).href; } catch (e) { u = null; } }
+  if (!u) return null;
+  const i = el('img', 'logo'); i.loading = 'lazy'; i.decoding = 'async'; i.referrerPolicy = 'no-referrer'; i.alt = f.name;
+  i.onerror = () => i.remove(); i.src = u; return i;
+}
+
+/* aufgeklappt = Zeile in einem aufgeklappten Thema: ohne Foto, ganze Zusammenfassung, Link zum Beitrag */
+function artikelZeile(id, aufgeklappt) {
   const a = D.artikel[id], f = feedNr[a.f] || { name: '?' };
   const z = el('div', 'art'); z.dataset.ids = id;
   const tx = el('div', 'tx');
-  const q = el('div', 'q'); q.append(el('b', '', f.name), document.createTextNode(' · ' + wann(a.p)));
+  const q = el('div', 'q'); const lg = logoEl(f); if (lg) q.append(lg);
+  q.append(el('b', '', f.name), document.createTextNode('· ' + wann(a.p)));
   const link = el('a', '', a.t); const u = sichereUrl(a.l); if (u) { link.href = u; link.target = '_blank'; link.rel = 'noopener noreferrer'; }
   tx.append(q, link);
-  if (a.s) { const p = el('p', '', a.s); p.onclick = () => p.classList.toggle('voll'); tx.append(p); }
+  if (a.s) { const p = el('p', aufgeklappt ? 'voll' : '', a.s); if (!aufgeklappt) p.onclick = () => p.classList.toggle('voll'); tx.append(p); }
+  if (aufgeklappt && u) { const w = el('a', 'weiter', `Weiterlesen bei ${f.name} ↗`); w.href = u; w.target = '_blank'; w.rel = 'noopener noreferrer'; tx.append(w); }
   z.append(tx);
-  const i = bildEl(a.b); if (i) z.append(i);
+  if (!aufgeklappt) { const i = bildEl(a.b); if (i) z.append(i); }
   return z;
 }
 
 /* ---------- Gelesen (automatisch beim Scrollen), in Lesereihenfolge:
    - die erste Gruppe bzw. Meldung, sobald sie zu 20 % hinter dem oberen Rand (Unterkante der Kopfleiste) verschwunden ist,
    - jede weitere, sobald die vorherige zu 90 % verschwunden ist (dann wird gerade sie angesehen).
+   - Aufgeklappte Themen (Wunsch des Nutzers vom 13.12.2026): erst, wenn sie selbst fast ganz hinter dem oberen Rand
+     verschwunden sind (höchstens noch FAST_WEG Pixel sichtbar); das Thema danach ebenfalls erst dann.
    Markiert werden immer alle Beiträge der Gruppe. ---------- */
-const ERSTE = 0.2, VORHERIGE = 0.9;
+const ERSTE = 0.2, VORHERIGE = 0.9, FAST_WEG = 90;
 let pruefTimer = 0;
 function pruefen() {
   const rand = document.querySelector('header').getBoundingClientRect().bottom;
   const liste = [...document.querySelectorAll('.spur')];
   const anteil = x => { const r = x.getBoundingClientRect(); return r.height ? (rand - r.top) / r.height : 0; };
+  const fastWeg = x => x.getBoundingClientRect().bottom - rand <= FAST_WEG;
+  const offenX = x => x.classList.contains('offen');
   let neu = false;
   liste.forEach((x, i) => {
     if (x.classList.contains('gelesen')) return;
-    const faellig = i === 0 ? anteil(x) >= ERSTE : anteil(liste[i - 1]) >= VORHERIGE;
+    const faellig = offenX(x) ? fastWeg(x)
+      : i === 0 ? anteil(x) >= ERSTE
+      : offenX(liste[i - 1]) ? fastWeg(liste[i - 1])
+      : anteil(liste[i - 1]) >= VORHERIGE;
     if (x.dataset.halten) { if (!faellig) delete x.dataset.halten; return; }
     if (!faellig) return;
     for (const id of (x.dataset.ids || '').split(',')) if (id && !ist(id)) { gelesen[id] = Date.now(); neu = true; }
@@ -477,7 +508,7 @@ function einstellungen(m) {
   }
   m.append(f);
   const h = el('div', 'box'); h.append(el('h3', '', 'So funktioniert es'),
-    el('div', '', 'Ein Abruf auf GitHub holt etwa alle 5 Minuten alle Feeds und fasst gleiche Meldungen mit einem Ähnlichkeitsverfahren zu Themen zusammen, ohne Sprachmodell. Oben steht das Thema mit den meisten ungelesenen Beiträgen. Beim Scrollen wird das Thema grau, das du gerade ansiehst: das erste, sobald es zu 20 % hinter dem oberen Rand verschwunden ist, jedes weitere, sobald das vorherige zu 90 % verschwunden ist. Dann gelten alle seine Beiträge ab dem nächsten Laden als gelesen. Ein Thema nach links wischen markiert es als gelesen, nach rechts wischen holt es wieder als ungelesen zurück; „↶ Gelesenes zurückholen“ zeigt alles Gelesene nach Besuchen (ein Besuch endet nach 30 Minuten ohne Lesen). Oben wählst du den Zeitraum: Heute (seit 0 Uhr), Diese Woche (seit Montag) oder Alle; gezeigt und markiert wird nur, was in diesem Zeitraum erschienen ist. 💎 Gems sind Beiträge aus Quellen mit höchstens 3 Beiträgen pro Woche.'));
+    el('div', '', 'Ein Abruf auf GitHub holt etwa alle 5 Minuten alle Feeds und fasst gleiche Meldungen mit einem Ähnlichkeitsverfahren zu Themen zusammen, ohne Sprachmodell. Oben steht das Thema mit den meisten ungelesenen Beiträgen. Beim Scrollen wird das Thema grau, das du gerade ansiehst: das erste, sobald es zu 20 % hinter dem oberen Rand verschwunden ist, jedes weitere, sobald das vorherige zu 90 % verschwunden ist. Ein aufgeklapptes Thema wird erst grau, wenn es fast ganz hinter dem oberen Rand verschwunden ist; aufgeklappt zeigt es jeden Beitrag mit dem Logo der Nachrichtenseite und der ganzen Zusammenfassung, ohne Fotos. Dann gelten alle seine Beiträge ab dem nächsten Laden als gelesen. Ein Thema nach links wischen markiert es als gelesen, nach rechts wischen holt es wieder als ungelesen zurück; „↶ Gelesenes zurückholen“ zeigt alles Gelesene nach Besuchen (ein Besuch endet nach 30 Minuten ohne Lesen). Oben wählst du den Zeitraum: Heute (seit 0 Uhr), Diese Woche (seit Montag) oder Alle; gezeigt und markiert wird nur, was in diesem Zeitraum erschienen ist. 💎 Gems sind Beiträge aus Quellen mit höchstens 3 Beiträgen pro Woche.'));
   m.append(h);
 }
 

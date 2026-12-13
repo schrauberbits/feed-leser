@@ -10,6 +10,7 @@ Es übersetzt Schlagzeile und Teaser in Zahlen, ähnliche Meldungen liegen nah b
 import argparse, calendar, concurrent.futures as cf, hashlib, html, json, os, re, sys, time
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from urllib.parse import urljoin
 
 import feedparser
 import numpy as np
@@ -74,24 +75,49 @@ def teaser(e):
     return s
 
 
+def logo(p, basis, roh=b""):
+    """Logo der Nachrichtenseite aus dem Feed: RSS <image>, Atom <logo> oder <icon>, iTunes-Bild;
+    relative Adressen aufgelöst. Für RSS 1.0 (RDF), dessen <image> feedparser nicht ausliest, wird der Feedkopf
+    (alles vor dem ersten Beitrag) direkt durchsucht."""
+    f = p.feed or {}
+    bild_ = f.get("image") or {}
+    for u in (bild_.get("href"), bild_.get("url"), f.get("logo"), f.get("icon")):
+        if isinstance(u, str) and u.strip():
+            return urljoin(basis, u.strip())
+    kopf = roh.decode("utf-8", "replace") if isinstance(roh, bytes) else (roh or "")
+    m = re.search(r"<(?:\w+:)?(?:item|entry)[\s>]", kopf)
+    kopf = kopf[:m.start()] if m else kopf
+    for muster in (r"<(?:\w+:)?image\b[^>]*>.*?<(?:\w+:)?url>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)",
+                   r"<(?:\w+:)?image\b[^>]*\brdf:resource=[\"']([^\"']+)",
+                   r"<itunes:image\b[^>]*\bhref=[\"']([^\"']+)"):
+        m = re.search(muster, kopf, re.I | re.S)
+        if m:
+            return urljoin(basis, html.unescape(m.group(1).strip()))
+    return ""
+
+
 def hole(feed, alt):
-    """Ein Feed: liefert (url, eintraege|None, fehler|None, etag, modified)."""
+    """Ein Feed: liefert (url, eintraege|None, fehler|None, etag, modified, kopf) mit kopf = {logo, link} oder None."""
     kopf = {"User-Agent": UA, "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*"}
-    if alt.get("etag"):
-        kopf["If-None-Match"] = alt["etag"]
-    if alt.get("modified"):
-        kopf["If-Modified-Since"] = alt["modified"]
+    # Bedingt abrufen erst, wenn das Logo schon einmal gelesen wurde; sonst käme bei 304 nie ein Feedkopf an.
+    if "logo" in alt:
+        if alt.get("etag"):
+            kopf["If-None-Match"] = alt["etag"]
+        if alt.get("modified"):
+            kopf["If-Modified-Since"] = alt["modified"]
     try:
         r = requests.get(feed["url"], headers=kopf, timeout=25)
         if r.status_code == 304:
-            return feed["url"], [], None, alt.get("etag"), alt.get("modified")
+            return feed["url"], [], None, alt.get("etag"), alt.get("modified"), None
         r.raise_for_status()
         p = feedparser.parse(r.content)
         if p.bozo and not p.entries:
-            return feed["url"], None, f"kein lesbarer Feed ({type(p.bozo_exception).__name__})", None, None
-        return feed["url"], p.entries, None, r.headers.get("ETag"), r.headers.get("Last-Modified")
+            return feed["url"], None, f"kein lesbarer Feed ({type(p.bozo_exception).__name__})", None, None, None
+        link = (p.feed or {}).get("link") or ""
+        info = {"logo": logo(p, link or feed["url"], r.content), "link": urljoin(feed["url"], link) if link else ""}
+        return feed["url"], p.entries, None, r.headers.get("ETag"), r.headers.get("Last-Modified"), info
     except Exception as ex:
-        return feed["url"], None, f"{type(ex).__name__}: {ex}"[:300], None, None
+        return feed["url"], None, f"{type(ex).__name__}: {ex}"[:300], None, None, None
 
 
 def main():
@@ -118,7 +144,7 @@ def main():
     # 1) Feeds holen (parallel)
     neu = []
     with cf.ThreadPoolExecutor(max_workers=16) as ex:
-        for url, eintraege, fehler, etag, mod in ex.map(lambda f: hole(f, fstat.get(f["url"], {})), feeds):
+        for url, eintraege, fehler, etag, mod, info in ex.map(lambda f: hole(f, fstat.get(f["url"], {})), feeds):
             st = fstat.setdefault(url, {})
             if fehler:
                 st["fehler"] = fehler
@@ -128,6 +154,8 @@ def main():
             st.pop("fehler", None); st.pop("fehlerSeit", None)
             st["letzterErfolg"] = JETZT
             st["etag"], st["modified"] = etag, mod
+            if info is not None:
+                st["logo"], st["link"] = info["logo"], info["link"]
             fi = next(i for i, f in enumerate(feeds) if f["url"] == url)
             for e in eintraege:
                 link = e.get("link") or e.get("id")
@@ -216,6 +244,7 @@ def main():
         fout.append({"name": f["name"], "url": f["url"], "seite": f.get("seite", "Allgemein"),
                      "fehler": st.get("fehler"), "fehlerSeit": st.get("fehlerSeit"),
                      "letzterErfolg": st.get("letzterErfolg"), "beitraege7": n,
+                     "logo": st.get("logo") or None, "link": st.get("link") or None,
                      "gem": bool(st.get("letzterErfolg")) and n <= gem_max})
 
     gout = []

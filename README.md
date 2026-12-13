@@ -3,7 +3,9 @@
 Feed-Leser nach dem Prinzip von nooshub: Eine GitHub Action holt etwa alle 5 Minuten alle Feeds aus `feeds.json`,
 fasst gleiche Meldungen mit einem kleinen Ähnlichkeitsmodell (ohne Sprachmodell) zu Themen zusammen und legt das
 Ergebnis in den Zweig `data`. Die Leseseite (`index.html`, GitHub Pages) zeigt oben das Thema mit den meisten
-ungelesenen Beiträgen; was die obere Bildschirmhälfte erreicht, gilt als gelesen. Der Gelesen-Stand kann über ein
+ungelesenen Beiträgen; ein Thema gilt als gelesen, sobald es beim Scrollen nach oben verschwindet (aufgeklappte Themen
+erst, wenn sie fast ganz verschwunden sind). Aufgeklappt zeigt ein Thema jeden Beitrag mit dem Logo der Nachrichtenseite
+aus dem Feed und der ganzen Zusammenfassung, ohne Fotos. Der Gelesen-Stand kann über ein
 privates Gist zwischen Geräten abgeglichen werden.
 
 - Feeds ändern: `feeds.json` bearbeiten (`name`, `url`, `seite`).

@@ -101,7 +101,7 @@ def seitensymbol(seite):
     try:
         r = requests.get(seite, headers={"User-Agent": UA, "Accept": "text/html,*/*"}, timeout=20)
         r.raise_for_status()
-        kopf = r.text[:300000]
+        kopf = r.text
         funde = []
         for tag in re.findall(r"<link\b[^>]*>", kopf, re.I):
             rel = re.search(r"\brel=[\"']([^\"']+)", tag, re.I)
@@ -113,7 +113,7 @@ def seitensymbol(seite):
             funde.append((vorrang, groesse, urljoin(r.url, html.unescape(href.group(1).strip()))))
         return max(funde)[2] if funde else ""
     except Exception as ex:
-        log("SYMBOL", seite, f"{type(ex).__name__}: {ex}"[:200])
+        log("SYMBOL", seite, f"{type(ex).__name__}: {ex}")
         return ""
 
 

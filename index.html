@@ -71,21 +71,23 @@ main{padding:12px 12px calc(env(safe-area-inset-bottom) + 50vh)}
 /* Kompakte Zeile: vorn Logo + Überschrift; nach links wischen schiebt die Beschreibung von rechts herein.
    Die Zeile wächst dabei weich auf die Höhe der Beschreibung; es ist immer nur eine Beschreibung offen. */
 .auf .tipp{font-size:12px;color:var(--mut);padding:7px 14px 0;text-align:right}
-.auf .art.kompakt{display:block;position:relative;overflow:hidden;padding:0;transition:height .28s ease}
-.kompakt .vorn,.kompakt .hinten{padding:10px 8px 10px 14px;transition:transform .28s ease;display:flex;gap:10px;align-items:center}
+.auf .art.kompakt{display:block;position:relative;overflow:hidden;padding:0;touch-action:pan-y}
+.kompakt .vorn,.kompakt .hinten{padding:9px 14px 9px 12px;transition:transform .18s ease-out;display:flex;gap:9px;align-items:center}
 .kompakt .hinten{position:absolute;top:0;left:0;width:100%;align-items:flex-start;transform:translateX(100%);background:var(--card)}
 .kompakt.zeigt .vorn{transform:translateX(-100%)}
 .kompakt.zeigt .hinten{transform:none}
-.kompakt.zieht .vorn,.kompakt.zieht .hinten{transition:none}
-.kompakt .lsp{flex:none;width:72px;display:flex;justify-content:center}
-.kompakt .lsp .nm{font-size:10.5px;font-weight:700;color:var(--mut);text-transform:uppercase;text-align:center;line-height:1.15;word-break:break-word}
+.kompakt.zieht .vorn,.kompakt.zieht .hinten{transition:none;will-change:transform}
+.kompakt .lsp{flex:none;width:46px;display:flex;justify-content:center}
+.kompakt .lsp img.logo{height:15px;max-width:46px;padding:1px 2px;border-radius:3px;box-shadow:none}
+.kompakt .lsp .nm{font-size:8.5px;font-weight:700;color:var(--mut);text-transform:uppercase;text-align:center;line-height:1.1;overflow-wrap:anywhere;hyphens:auto}
 .kompakt .vorn a{flex:1;min-width:0;font-size:15.5px;line-height:1.3;font-weight:600}
 .kompakt .tx{flex:1;min-width:0}
 .kompakt .hinten .q{font-size:12px}
 .kompakt .hinten a.besch{display:block;font-weight:400;font-size:15px;line-height:1.5;color:var(--ink);opacity:.88;margin-top:4px}
 .kompakt .hinten .leerb{font-size:14px;color:var(--mut);margin-top:4px}
 .kompakt a,.kompakt img{-webkit-user-drag:none}
-.kompakt .pf{flex:none;border:0;background:transparent;color:var(--mut);font:inherit;font-size:20px;line-height:1;padding:6px 6px;cursor:pointer}
+/* Lange Listen: Karten außerhalb des Bildschirms werden nicht gezeichnet (spart Rechenzeit am Handy) */
+main>.karte,main>.einzel{content-visibility:auto;contain-intrinsic-size:auto 240px}
 .einzel{background:var(--card);border-radius:14px;margin-bottom:8px;box-shadow:0 1px 3px #0001}
 .zurueck{display:block;margin:0 auto 12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13.5px;padding:7px 14px;border-radius:18px}
 @media (min-width:900px){main>.zurueck,main>.besuch,main>.hinweis{grid-column:1/-1}}
@@ -152,7 +154,13 @@ if (Date.now() - besuch.letzte > 30 * 60000) besuch = { start: Date.now(), vorhe
 schreib('fl.besuch', besuch);
 let reiter = lies('fl.reiter', 'Alle');
 let zeitraum = lies('fl.zeitraum', 'heute');   // heute | woche | alle
-function zeitAb(z) {                           // Beginn des Zeitraums (Ortszeit)
+const zeitPuffer = {};
+function zeitAb(z) {                           // Beginn des Zeitraums (Ortszeit); eine Minute zwischengespeichert, weil sehr oft gefragt
+  const jetzt = Date.now(), c = zeitPuffer[z];
+  if (c && jetzt - c.t < MIN) return c.v;
+  const v = zeitAbRechnen(z); zeitPuffer[z] = { t: jetzt, v }; return v;
+}
+function zeitAbRechnen(z) {
   const d = new Date(); d.setHours(0, 0, 0, 0);
   if (z === 'heute') return d.getTime();
   if (z === 'woche') { d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); }   // seit Montag
@@ -296,20 +304,28 @@ function leer(sym, t) { const d = el('div', 'leer'); d.append(el('b', '', sym), 
 
 function reiterZeichnen() {
   const n = $('reiter'); n.replaceChildren();
-  const zahl = f => Object.entries(D.artikel).filter(([id, a]) => !ist(id) && imZeitraum(a) && f(a)).length;
   const liste = [['Alle', () => true], ...seiten().map(s => [s, a => feedNr[a.f] && feedNr[a.f].seite === s]), ['💎 Gems', istGem], ['⚙', null]];
   if (reiter !== '↶' && !liste.some(([t]) => t === reiter)) reiter = 'Alle';
+  // Alle Zahlen in einem einzigen Durchgang über die Meldungen (vorher ein Durchgang je Knopf; bremste am Handy spürbar)
+  const fNow = reiter === '💎 Gems' ? istGem : reiter === 'Alle' ? () => true : a => feedNr[a.f] && feedNr[a.f].seite === reiter;
+  const ab = { heute: zeitAb('heute'), woche: zeitAb('woche'), alle: zeitAb('alle') };
+  const zr = {}, zz = { heute: 0, woche: 0, alle: 0 };
+  for (const id in D.artikel) {
+    if (ist(id)) continue;
+    const a = D.artikel[id];
+    if (a.p >= ab[zeitraum]) liste.forEach(([t, f]) => { if (f && f(a)) zr[t] = (zr[t] || 0) + 1; });
+    if (fNow(a)) for (const k in zz) if (a.p >= ab[k]) zz[k]++;
+  }
   for (const [t, f] of liste) {
     const b = el('button', t === reiter ? 'an' : '', t); b.type = 'button';
-    if (f) b.append(el('span', 'z', String(zahl(f))));
+    if (f) b.append(el('span', 'z', String(zr[t] || 0)));
     b.onclick = () => { reiter = t; schreib('fl.reiter', t); zeichnen(true); scrollTo(0, 0); };
     n.append(b);
   }
   const z = $('zeit'); z.replaceChildren(); z.style.display = (reiter === '⚙' || reiter === '↶') ? 'none' : '';
-  const fNow = reiter === '💎 Gems' ? istGem : reiter === 'Alle' ? () => true : a => feedNr[a.f] && feedNr[a.f].seite === reiter;
   for (const [k, t] of [['heute', 'Heute'], ['woche', 'Diese Woche'], ['alle', 'Alle']]) {
     const b = el('button', k === zeitraum ? 'an' : '', t); b.type = 'button';
-    b.append(el('span', 'z', String(Object.entries(D.artikel).filter(([id, a]) => !ist(id) && imZeitraum(a, k) && fNow(a)).length)));
+    b.append(el('span', 'z', String(zz[k])));
     b.onclick = () => { zeitraum = k; schreib('fl.zeitraum', k); zeichnen(true); scrollTo(0, 0); };
     z.append(b);
   }
@@ -346,7 +362,7 @@ function gruppenKarte(g, ids) {
   kk.append(anz, inh);
   k.append(kk);
   const auf = el('div', 'auf');
-  const fuellen = () => { auf.replaceChildren(el('div', 'tipp', '‹ nach links wischen: Beschreibung')); ids.forEach(id => auf.append(kompaktZeile(id))); };
+  const fuellen = () => { auf.replaceChildren(el('div', 'tipp', '← Zeile nach links wischen: Beschreibung')); ids.forEach(id => auf.append(kompaktZeile(id))); };
   if (offen.has(g.id)) { fuellen(); k.append(auf); k.classList.add('offen'); }
   kk.onclick = () => {
     const vorher = kk.getBoundingClientRect().top;
@@ -381,24 +397,22 @@ function kompaktZeile(id) {
   const verlinke = x => { if (u) { x.href = u; x.target = '_blank'; x.rel = 'noopener noreferrer'; } x.draggable = false; return x; };   // nicht ziehbar, sonst bricht das Wischen ab
   const lsp = el('div', 'lsp'); const lg = logoEl(f);
   if (lg) { lg.onerror = () => { lg.replaceWith(el('span', 'nm', f.name)); }; lsp.append(lg); } else lsp.append(el('span', 'nm', f.name));
-  const vorn = el('div', 'vorn'), auf = el('button', 'pf', '‹'); auf.type = 'button'; auf.title = 'Beschreibung zeigen'; auf.onclick = () => beschZeigen(z, true);
-  vorn.append(lsp, verlinke(el('a', '', a.t)), auf);
+  const vorn = el('div', 'vorn');
+  vorn.append(lsp, verlinke(el('a', '', a.t)));
   const hinten = el('div', 'hinten'), tx = el('div', 'tx'), q = el('div', 'q');
   q.append(el('b', '', f.name), document.createTextNode('· ' + wann(a.p)));
   tx.append(q, a.s ? verlinke(el('a', 'besch', a.s)) : el('div', 'leerb', 'Der Feed liefert zu diesem Beitrag keine Beschreibung.'));
-  const zu = el('button', 'pf', '›'); zu.type = 'button'; zu.title = 'Zurück zur Überschrift'; zu.onclick = () => beschZeigen(z, false);
-  hinten.append(tx, zu);
+  hinten.append(tx);
   z.append(vorn, hinten);
   return z;
 }
+/* Schnell auch am Handy: Die Höhe springt sofort (keine Höhen-Animation, die bei jedem Bild die ganze Seite neu berechnet),
+   nur das Hereinschieben läuft als Animation. Beim Öffnen wächst die Zeile sofort, beim Schließen erst nach dem Herausschieben. */
 function beschZeigen(z, an) {
-  const vorn = z.querySelector('.vorn'), hinten = z.querySelector('.hinten');
   if (an) document.querySelectorAll('.kompakt.zeigt').forEach(o => { if (o !== z) beschZeigen(o, false); });
-  const von = z.offsetHeight;
-  z.classList.toggle('zeigt', an);
-  const ziel = an ? hinten.offsetHeight : vorn.offsetHeight;
-  z.style.height = von + 'px'; void z.offsetHeight; z.style.height = ziel + 'px';
-  clearTimeout(z._h); if (!an) z._h = setTimeout(() => { if (!z.classList.contains('zeigt')) z.style.height = ''; }, 320);
+  clearTimeout(z._h);
+  if (an) { z.style.height = z.querySelector('.hinten').offsetHeight + 'px'; z.classList.add('zeigt'); }
+  else { z.classList.remove('zeigt'); z._h = setTimeout(() => { if (!z.classList.contains('zeigt')) z.style.height = ''; }, 190); }
 }
 addEventListener('resize', () => document.querySelectorAll('.kompakt.zeigt').forEach(z => { z.style.height = z.querySelector('.hinten').offsetHeight + 'px'; }));
 
@@ -442,8 +456,11 @@ function pruefen() {
     for (const id of (x.dataset.ids || '').split(',')) if (id && !ist(id)) { gelesen[id] = Date.now(); neu = true; }
     x.classList.add('gelesen');                                          // ausgegraut: gilt ab dem nächsten Laden als gelesen
   });
-  if (neu) { schreib('fl.gelesen', gelesen); besuch.letzte = Date.now(); schreib('fl.besuch', besuch); reiterZahlen(); rueckKnopf(); gistSpaeter(); }
+  if (neu) { schreib('fl.gelesen', gelesen); besuch.letzte = Date.now(); schreib('fl.besuch', besuch); zahlenSpaeter(); gistSpaeter(); }
 }
+/* Zahlen und Zurückholen-Knopf erst nachziehen, wenn das Scrollen ruht, damit es nicht ruckelt */
+let zTimer = 0;
+function zahlenSpaeter() { clearTimeout(zTimer); zTimer = setTimeout(() => { reiterZahlen(); rueckKnopf(); }, 400); }
 /* Wischen: nach links = als gelesen markieren, nach rechts = wieder als ungelesen zurückholen */
 let wisch = null;
 document.addEventListener('pointerdown', e => {
@@ -459,8 +476,9 @@ document.addEventListener('pointermove', e => {
   if (!wisch.aktiv) { if (Math.abs(dy) > 12) { wisch = null; return; } if (Math.abs(dx) > 12) wisch.aktiv = true; else return; }
   wisch.dx = dx;
   if (wisch.zeile) {
-    const z = wisch.x, w = z.offsetWidth, t = Math.max(-w, Math.min(0, (z.classList.contains('zeigt') ? -w : 0) + dx));
-    z.classList.add('zieht'); z.querySelector('.vorn').style.transform = `translateX(${t}px)`; z.querySelector('.hinten').style.transform = `translateX(${w + t}px)`;
+    const z = wisch.x; if (!wisch.w) { wisch.w = z.offsetWidth; wisch.vorn = z.querySelector('.vorn'); wisch.hinten = z.querySelector('.hinten'); wisch.auf = z.classList.contains('zeigt'); z.classList.add('zieht'); }
+    const w = wisch.w, t = Math.max(-w, Math.min(0, (wisch.auf ? -w : 0) + dx));
+    wisch.vorn.style.transform = `translateX(${t}px)`; wisch.hinten.style.transform = `translateX(${w + t}px)`;
     return;
   }
   wisch.x.classList.add('wisch'); wisch.x.style.transform = `translateX(${wisch.dx}px)`;
@@ -569,7 +587,7 @@ function einstellungen(m) {
   }
   m.append(f);
   const h = el('div', 'box'); h.append(el('h3', '', 'So funktioniert es'),
-    el('div', '', 'Ein Abruf auf GitHub holt etwa alle 5 Minuten alle Feeds und fasst gleiche Meldungen mit einem Ähnlichkeitsverfahren zu Themen zusammen, ohne Sprachmodell. Oben steht das Thema mit den meisten ungelesenen Beiträgen. Beim Scrollen wird das Thema grau, das du gerade ansiehst: das erste, sobald es zu 20 % hinter dem oberen Rand verschwunden ist, jedes weitere, sobald das vorherige zu 90 % verschwunden ist. Dann gelten alle seine Beiträge ab dem nächsten Laden als gelesen. Ein aufgeklapptes Thema wird erst grau, wenn es fast ganz hinter dem oberen Rand verschwunden ist. Aufgeklappt zeigt es jeden Beitrag nur mit Logo der Nachrichtenseite und Überschrift untereinander; eine Zeile nach links wischen (oder ‹ tippen) schiebt die ganze Beschreibung herein, nach rechts wischen (oder ›) zurück. Ein Tipp auf Überschrift oder Beschreibung öffnet den Beitrag. Ein Thema nach links wischen markiert es als gelesen, nach rechts wischen holt es wieder als ungelesen zurück; „↶ Gelesenes zurückholen“ zeigt alles Gelesene nach Besuchen (ein Besuch endet nach 30 Minuten ohne Lesen). Oben wählst du den Zeitraum: Heute (seit 0 Uhr), Diese Woche (seit Montag) oder Alle; gezeigt und markiert wird nur, was in diesem Zeitraum erschienen ist. 💎 Gems sind Beiträge aus Quellen mit höchstens 3 Beiträgen pro Woche.'));
+    el('div', '', 'Ein Abruf auf GitHub holt etwa alle 5 Minuten alle Feeds und fasst gleiche Meldungen mit einem Ähnlichkeitsverfahren zu Themen zusammen, ohne Sprachmodell. Oben steht das Thema mit den meisten ungelesenen Beiträgen. Beim Scrollen wird das Thema grau, das du gerade ansiehst: das erste, sobald es zu 20 % hinter dem oberen Rand verschwunden ist, jedes weitere, sobald das vorherige zu 90 % verschwunden ist. Dann gelten alle seine Beiträge ab dem nächsten Laden als gelesen. Ein aufgeklapptes Thema wird erst grau, wenn es fast ganz hinter dem oberen Rand verschwunden ist. Aufgeklappt zeigt es jeden Beitrag nur mit Logo der Nachrichtenseite und Überschrift untereinander; eine Zeile nach links wischen schiebt die ganze Beschreibung herein, nach rechts wischen schiebt sie zurück. Ein Tipp auf Überschrift oder Beschreibung öffnet den Beitrag. Ein Thema nach links wischen markiert es als gelesen, nach rechts wischen holt es wieder als ungelesen zurück; „↶ Gelesenes zurückholen“ zeigt alles Gelesene nach Besuchen (ein Besuch endet nach 30 Minuten ohne Lesen). Oben wählst du den Zeitraum: Heute (seit 0 Uhr), Diese Woche (seit Montag) oder Alle; gezeigt und markiert wird nur, was in diesem Zeitraum erschienen ist. 💎 Gems sind Beiträge aus Quellen mit höchstens 3 Beiträgen pro Woche.'));
   m.append(h);
 }
 

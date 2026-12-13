@@ -96,6 +96,27 @@ def logo(p, basis, roh=b""):
     return ""
 
 
+def seitensymbol(seite):
+    """Ersatz, wenn der Feed kein Logo nennt: Symbol der Startseite (apple-touch-icon vor icon), sonst ""."""
+    try:
+        r = requests.get(seite, headers={"User-Agent": UA, "Accept": "text/html,*/*"}, timeout=20)
+        r.raise_for_status()
+        kopf = r.text[:300000]
+        funde = []
+        for tag in re.findall(r"<link\b[^>]*>", kopf, re.I):
+            rel = re.search(r"\brel=[\"']([^\"']+)", tag, re.I)
+            href = re.search(r"\bhref=[\"']([^\"']+)", tag, re.I)
+            if not rel or not href or "icon" not in rel.group(1).lower() or "mask" in rel.group(1).lower():
+                continue
+            groesse = max([int(x) for x in re.findall(r"(\d+)x\d+", tag)] or [0])
+            vorrang = 2 if "apple-touch-icon" in rel.group(1).lower() else 1
+            funde.append((vorrang, groesse, urljoin(r.url, html.unescape(href.group(1).strip()))))
+        return max(funde)[2] if funde else ""
+    except Exception as ex:
+        log("SYMBOL", seite, f"{type(ex).__name__}: {ex}"[:200])
+        return ""
+
+
 def hole(feed, alt):
     """Ein Feed: liefert (url, eintraege|None, fehler|None, etag, modified, kopf) mit kopf = {logo, link} oder None."""
     kopf = {"User-Agent": UA, "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*"}
@@ -169,6 +190,20 @@ def main():
                 artikel[aid] = {"t": titel, "l": link, "s": teaser(e), "b": bild(e), "f": fi,
                                 "p": zeit(e, JETZT), "e": JETZT}
                 neu.append(aid)
+
+    # 1b) Feeds ohne Logo: Symbol der Startseite, höchstens einmal am Tag neu nachsehen
+    def startseite(f):
+        st = fstat.get(f["url"], {})
+        basis = st.get("link") or f["url"]
+        m = re.match(r"https?://[^/]+", basis)
+        return m.group(0) + "/" if m else None
+    offen_ = [f for f in feeds if fstat.get(f["url"], {}).get("letzterErfolg") and not fstat[f["url"]].get("logo")
+              and fstat[f["url"]].get("symbolGeprueft", 0) < JETZT - TAG and startseite(f)]
+    if offen_:
+        with cf.ThreadPoolExecutor(max_workers=8) as ex:
+            for f, sym in zip(offen_, ex.map(lambda f: seitensymbol(startseite(f)), offen_)):
+                fstat[f["url"]]["symbol"] = sym
+                fstat[f["url"]]["symbolGeprueft"] = JETZT
 
     # 2) Alte Artikel entfernen (Fenster: tage)
     grenze = JETZT - tage * TAG
@@ -244,7 +279,7 @@ def main():
         fout.append({"name": f["name"], "url": f["url"], "seite": f.get("seite", "Allgemein"),
                      "fehler": st.get("fehler"), "fehlerSeit": st.get("fehlerSeit"),
                      "letzterErfolg": st.get("letzterErfolg"), "beitraege7": n,
-                     "logo": st.get("logo") or None, "link": st.get("link") or None,
+                     "logo": st.get("logo") or st.get("symbol") or None, "link": st.get("link") or None,
                      "gem": bool(st.get("letzterErfolg")) and n <= gem_max})
 
     gout = []

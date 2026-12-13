@@ -349,9 +349,14 @@ function gruppenKarte(g, ids) {
   const fuellen = () => { auf.replaceChildren(el('div', 'tipp', '‹ nach links wischen: Beschreibung')); ids.forEach(id => auf.append(kompaktZeile(id))); };
   if (offen.has(g.id)) { fuellen(); k.append(auf); k.classList.add('offen'); }
   kk.onclick = () => {
-    const vorher = kk.getBoundingClientRect().top;      // Kopf bleibt beim Auf- und Zuklappen an seiner Stelle
-    if (offen.has(g.id)) { offen.delete(g.id); auf.remove(); k.classList.remove('offen'); } else { offen.add(g.id); fuellen(); k.append(auf); k.classList.add('offen'); }
-    const versatz = kk.getBoundingClientRect().top - vorher; if (versatz) scrollBy(0, versatz);
+    const vorher = kk.getBoundingClientRect().top;
+    if (offen.has(g.id)) { offen.delete(g.id); auf.remove(); k.classList.remove('offen'); }
+    else {
+      offen.add(g.id); fuellen(); k.append(auf); k.classList.add('offen');
+      // Aufklappen: Bilderstreifen fällt weg, der Kopf bleibt an seiner Stelle (nur nach oben ausgleichen).
+      // Beim Zuklappen wird nicht nachgescrollt: das würde das Thema über den Rand schieben und sofort als gelesen markieren.
+      const versatz = kk.getBoundingClientRect().top - vorher; if (versatz < 0) scrollBy(0, versatz);
+    }
     schreib('fl.offen', [...offen]); ql.textContent = quellen.join(' · ') + (offen.has(g.id) ? '  ▲' : '  ▼');
     pruefen();
   };

@@ -122,6 +122,26 @@ main>.karte,main>.einzel{content-visibility:auto;contain-intrinsic-size:auto 240
 .feed .st{font-size:12px;white-space:nowrap}
 .feed .st.ok{color:var(--ok)}.feed .st.f{color:var(--bad)}
 .feed small{display:block;word-break:break-all}
+/* Zeitlinie im aufgeklappten Thema: oben der ganze Zeitraum (ein Punkt je Meldung), links als Lupe nur der gerade sichtbare Teil */
+:root{--zl:#a35816}
+@media (prefers-color-scheme:dark){:root{--zl:var(--acc)}}
+.karte.offen{overflow:hidden;overflow:clip}
+.zlo{position:sticky;top:var(--kopf,0);z-index:2;height:59px;background:var(--card);border-bottom:1px solid var(--line);cursor:pointer}
+.zlr{display:flex;align-items:stretch}
+.zlr .liste{flex:1;min-width:0}
+.zls{flex:none;width:46px}
+.zls div{position:sticky;top:calc(var(--kopf,0px) + 60px);pointer-events:none}
+.zlo svg,.zls svg{display:block}
+.zlr .kompakt .vorn{padding-left:1px;padding-right:10px}
+.zlo .ln,.zls .ln{stroke:var(--mut);stroke-opacity:.5}
+.zlo text,.zls text{font-size:10.5px;fill:var(--mut);font-variant-numeric:tabular-nums}
+.zls text{font-size:9.5px}
+.zlo .jz{fill:var(--zl);font-weight:700}
+.zlo .pt{fill:var(--mut);fill-opacity:.75;stroke:var(--card);stroke-width:.7}
+.zlo .pt.an,.zls .pt{fill:var(--zl);fill-opacity:1}
+.zlo .aus{fill:var(--zl);fill-opacity:.13}
+.zls .vb{fill:none;stroke:var(--zl);stroke-opacity:.45;stroke-width:1.1}
+.zls .vb.erst{stroke-opacity:1;stroke-width:1.5}
 </style>
 </head>
 <body>
@@ -249,7 +269,7 @@ function zeichnen(neuerSchnappschuss) {
       if (!einzelKopf) { m.append(el('div', 'abschnitt', 'Einzelmeldungen')); einzelKopf = true; }
       const box = el('div', 'einzel spur'); box.dataset.ids = ids[0]; box.append(artikelZeile(ids[0])); m.append(box); continue;
     }
-    m.append(gruppenKarte(g, ids));
+    const k = gruppenKarte(g, ids); m.append(k); const a = k.querySelector('.auf'); if (a) a._zl();
   }
   pruefen();
 }
@@ -368,13 +388,13 @@ function gruppenKarte(g, ids) {
   kk.append(anz, inh);
   k.append(kk);
   const auf = el('div', 'auf');
-  const fuellen = () => { auf.replaceChildren(el('div', 'tipp', '← Zeile nach links wischen: Beschreibung')); ids.forEach(id => auf.append(kompaktZeile(id))); };
+  const fuellen = () => { auf.replaceChildren(el('div', 'tipp', '← Zeile nach links wischen: Beschreibung')); zeitlinie(auf, ids, ids.map(kompaktZeile)); };
   if (offen.has(g.id)) { fuellen(); k.append(auf); k.classList.add('offen'); }
   kk.onclick = () => {
     const vorher = kk.getBoundingClientRect().top;
     if (offen.has(g.id)) { offen.delete(g.id); auf.remove(); k.classList.remove('offen'); }
     else {
-      offen.add(g.id); fuellen(); k.append(auf); k.classList.add('offen');
+      offen.add(g.id); fuellen(); k.append(auf); k.classList.add('offen'); auf._zl();
       // Aufklappen: Bilderstreifen fällt weg, der Kopf bleibt an seiner Stelle (nur nach oben ausgleichen).
       // Beim Zuklappen wird nicht nachgescrollt: das würde das Thema über den Rand schieben und sofort als gelesen markieren.
       const versatz = kk.getBoundingClientRect().top - vorher; if (versatz < 0) scrollBy(0, versatz);
@@ -385,6 +405,74 @@ function gruppenKarte(g, ids) {
   kk.dataset.ids = ids.join(',');
   return k;
 }
+
+/* ---------- Zeitlinie im aufgeklappten Thema ----------
+   Oben: der ganze Zeitraum, links alt, rechts jetzt, ein Punkt je Meldung; gleichzeitige Punkte stapeln sich. Farbig ist, was gerade
+   zu sehen ist; ein Tipp springt zur zeitlich nächsten Meldung. Links: Lupe auf genau diesen farbigen Ausschnitt, ein Bogen je Meldung.
+   Beide bleiben beim Scrollen stehen. */
+const STD = 60 * MIN, ZL_OBEN = 60;
+const zlOffen = new Set();
+const svgEl = (t, a) => { const e = document.createElementNS('http://www.w3.org/2000/svg', t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+const kopfUnten = () => document.querySelector('header').getBoundingClientRect().bottom;
+const zlDatum = d => d.getDate() + '.' + (d.getMonth() + 1) + '.';
+function zeitlinie(auf, ids, zeilen) {
+  const P = ids.map(id => D.artikel[id].p), t1 = Math.max(D.stand, ...P), t0 = Math.min(...P), spanne = Math.max(t1 - t0, MIN);
+  const oben = el('div', 'zlo'), so = svgEl('svg', { role: 'img', 'aria-label': `Zeitlinie mit ${P.length} Meldungen` });
+  const reihe = el('div', 'zlr'), seite = el('div', 'zls'), halt = el('div'), ss = svgEl('svg', { 'aria-hidden': 'true', width: 46 }), liste = el('div', 'liste');
+  oben.append(so); halt.append(ss); seite.append(halt); liste.append(...zeilen); reihe.append(seite, liste);
+  auf.prepend(oben); auf.append(reihe);
+  let punkte = [], X = [], band = null, breite = 0;
+  function streifen() {                                // nur neu zeichnen, wenn sich die Breite ändert
+    const W = oben.clientWidth; if (!W || W === breite) return; breite = W;
+    const y = 37, x = p => 20 + (p - t0) / spanne * (W - 40); X = P.map(x);
+    so.setAttribute('width', W); so.setAttribute('height', 58); so.replaceChildren();
+    band = svgEl('rect', { class: 'aus', y: 3, height: 34, rx: 4 });
+    so.append(band, svgEl('line', { x1: 14, x2: W - 14, y1: y, y2: y, class: 'ln' }));
+    const schritt = [1, 2, 3, 6, 12, 24, 48].find(h => (W - 40) * h * STD / spanne >= 44) || 72, lang = spanne > 20 * STD, d = new Date(t1); d.setMinutes(0, 0, 0);
+    for (; d.getTime() >= t0; d.setHours(d.getHours() - 1)) {
+      const h = d.getHours(), q = x(d.getTime()); if (schritt >= 24 ? h || d.getDate() % (schritt / 24) : h % schritt) continue;
+      if (q > W - 62) continue;
+      const e = svgEl('text', { x: q, y: 51, 'text-anchor': 'middle' }); e.textContent = lang && !h ? zlDatum(d) : h + ' Uhr';
+      so.append(svgEl('line', { x1: q, x2: q, y1: y - 2.5, y2: y + 2.5, class: 'ln' }), e);
+    }
+    const j = svgEl('text', { x: W - 8, y: 51, 'text-anchor': 'end', class: 'jz' }); j.textContent = 'jetzt'; so.append(j);
+    const letzte = [];
+    punkte = X.map(q => { let c = 0; while (letzte[c] !== undefined && Math.abs(q - letzte[c]) < 5.6) c++; letzte[c] = q; const e = svgEl('circle', { cx: q, cy: y - 5 - Math.min(c, 4) * 5.8, r: 2.5, class: 'pt' }); e._r = 2.5; so.append(e); return e; });
+  }
+  function malen() {
+    if (!auf.isConnected) { zlOffen.delete(malen); return; }
+    const a = auf.getBoundingClientRect(), o = kopfUnten() + ZL_OBEN, u = innerHeight; if (a.bottom < 0 || a.top > u) return;
+    streifen();
+    const R = liste.getBoundingClientRect(), H = Math.max(30, Math.min(R.height, u - o)), oberkante = Math.min(Math.max(R.top, o), R.bottom - H);   // Lage der stehenden Leiste
+    const sicht = []; zeilen.forEach((z, i) => { const q = z.getBoundingClientRect(), m = (q.top + q.bottom) / 2; if (m > o - 4 && m < u) sicht.push([i, m - oberkante]); });
+    const an = new Set(sicht.map(x => x[0])), erster = sicht.length ? sicht[0][0] : -1;
+    punkte.forEach((e, i) => { const s = an.has(i), g = i === erster ? 4.2 : s ? 2.9 : 2.5; if (e._r !== g || e._s !== s) { e._r = g; e._s = s; e.setAttribute('r', g); e.setAttribute('class', s ? 'pt an' : 'pt'); } });
+    halt.style.height = H + 'px'; ss.setAttribute('height', H); ss.replaceChildren();
+    if (!sicht.length || !band) { if (band) band.setAttribute('width', 0); return; }
+    const l = sicht[sicht.length - 1], xs = sicht.map(x => X[x[0]]), x0 = Math.min(...xs) - 5, x1 = Math.max(...xs) + 5;
+    band.setAttribute('x', x0); band.setAttribute('width', x1 - x0);
+    /* Lupe */
+    const n = P[erster], span = Math.max(n - P[l[0]], 4 * MIN), y1 = Math.max(8, sicht[0][1]), y2 = Math.max(y1 + 1, Math.min(H - 8, l[1])), pos = t => y1 + (n - t) / span * (y2 - y1), px = (y2 - y1) / (span / MIN), AX = 34;
+    ss.append(svgEl('line', { x1: AX, x2: AX, y1: 3, y2: H - 3, class: 'ln' }));
+    const m = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720].find(k => k * px >= 34) || 1440, s = Math.min(m, 60), d = new Date(Math.min(n + (y1 - 6) / px * MIN, t1)); d.setSeconds(0, 0); d.setMinutes(Math.floor(d.getMinutes() / s) * s);
+    for (let k = 0; k < 500 && pos(d.getTime()) < H - 5; k++, d.setMinutes(d.getMinutes() - s)) {
+      const h = d.getHours(), q = pos(d.getTime()); if (q < 7 || (m > 60 && h % (m / 60))) continue;
+      const e = svgEl('text', { x: AX - 4.5, y: q + 3.5, 'text-anchor': 'end' }); e.textContent = !h && !d.getMinutes() ? zlDatum(d) : h + ':' + String(d.getMinutes()).padStart(2, '0');
+      ss.append(svgEl('line', { x1: AX - 2.5, x2: AX + 2.5, y1: q, y2: q, class: 'ln' }), e);
+    }
+    sicht.forEach(([i, z]) => { const q = pos(P[i]); ss.append(svgEl('path', { class: i === erster ? 'vb erst' : 'vb', d: `M${AX} ${q}C${AX + 8} ${q} ${AX + 4} ${z} 46 ${z}` }), svgEl('circle', { cx: AX, cy: q, r: 3.3, class: 'pt' })); });
+  }
+  oben.onclick = e => {
+    const q = e.clientX - so.getBoundingClientRect().left; let n = 0; X.forEach((x, i) => { if (Math.abs(x - q) < Math.abs(X[n] - q)) n = i; });
+    scrollBy({ top: zeilen[n].getBoundingClientRect().top - kopfUnten() - ZL_OBEN, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+  auf._zl = () => { zlOffen.add(malen); malen(); };
+  if (window.ResizeObserver) new ResizeObserver(() => zlPlanen()).observe(liste);   // Beschreibung geöffnet, Gerät gedreht
+}
+let zlBild = 0;
+function zlPlanen() { if (!zlBild && zlOffen.size) zlBild = requestAnimationFrame(() => { zlBild = 0; zlOffen.forEach(f => f()); }); }
+addEventListener('scroll', zlPlanen, { passive: true }); addEventListener('resize', zlPlanen);
+{ const h = document.querySelector('header'), setzen = () => { document.documentElement.style.setProperty('--kopf', Math.floor(h.getBoundingClientRect().height) - 1 + 'px'); zlPlanen(); }; setzen(); if (window.ResizeObserver) new ResizeObserver(setzen).observe(h); }
 
 /* Logo der Nachrichtenseite: aus dem Feed (RSS image, Atom logo/icon); fehlt es dort, das Seitensymbol der Seite. */
 function logoEl(f) {

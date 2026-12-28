@@ -1,7 +1,9 @@
 name: Feeds abrufen
 on:
   schedule:
-    - cron: '*/5 * * * *'    # kürzester Takt, den GitHub erlaubt
+    # Nur noch Sicherung: GitHub startet geplante Läufe oft Stunden zu spät (23.–28.12.2026: alle 3 bis 7 Stunden).
+    # Den Takt hält die Kette: Jeder Lauf startet am Ende den nächsten (Job „weiter“). Reißt sie, setzt der Zeitplan sie neu an.
+    - cron: '*/5 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -49,3 +51,26 @@ jobs:
           git add -A
           git commit -qm "Abruf $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" data
+  weiter:
+    # Wartet kurz und startet den nächsten Abruf, auch wenn dieser fehlgeschlagen ist; nicht nach Abbruch von Hand.
+    # Doppelte Ketten entstehen nicht: Die Gruppe „abruf“ lässt nur einen laufenden und einen wartenden Lauf zu.
+    needs: abruf
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 12
+    permissions:
+      actions: write
+    steps:
+      - name: Warten, dann nächsten Abruf starten
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ZIEL: ${{ github.api_url }}/repos/${{ github.repository }}/actions/workflows/abruf.yml/dispatches
+        run: |
+          sleep 230
+          for versuch in 1 2 3 4 5 6; do
+            if curl -fsS -m 30 -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" "$ZIEL" -d '{"ref":"main"}'; then
+              echo "Nächster Abruf gestartet"; exit 0
+            fi
+            echo "Versuch $versuch fehlgeschlagen"; sleep 20
+          done
+          exit 1
